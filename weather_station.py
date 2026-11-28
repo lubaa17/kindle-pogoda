@@ -8,12 +8,9 @@ import ephem
 from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageFont
 
-try:
-    from imieniny import imieniny_dnia
-    HAS_IMIENINY = True
-except ImportError:
-    HAS_IMIENINY = False
-
+# ==========================================
+# KONFIGURACJA UŻYTKOWNIKA (GRUDZIĄDZ, STRZEMIĘCIN)
+# ==========================================
 CITY_NAME = "GRUDZIĄDZ, Strzemięcin"
 LAT = 53.4578
 LON = 18.7556
@@ -32,6 +29,139 @@ MZK_URLS = {
 
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+# ==========================================
+# WBUDOWANA BAZA 366 DNI IMIENIN
+# ==========================================
+IMIENINY_DB = {
+    (1, 1): "Mieczysława, Mieszka", (1, 2): "Izydora, Bazylego", (1, 3): "Danuty, Genowefy",
+    (1, 4): "Anieli, Eugeniusza", (1, 5): "Hanny, Edwarda", (1, 6): "Kacpra, Melchiora",
+    (1, 7): "Lucjana, Juliana", (1, 8): "Seweryna, Mścisława", (1, 9): "Marceliny, Juliana",
+    (1, 10): "Wilhelma, Dobrosława", (1, 11): "Honoraty, Teodozjusza", (1, 12): "Arkadiusza, Grety",
+    (1, 13): "Bogumiła, Weroniki", (1, 14): "Feliksa, Niny", (1, 15): "Pawła, Arnolda",
+    (1, 16): "Marcelego, Włodzimierza", (1, 17): "Antoniego, Jana", (1, 18): "Piotra, Małgorzaty",
+    (1, 19): "Henryka, Mariusza", (1, 20): "Fabiana, Sebastiana", (1, 21): "Agnieszki, Jarosława",
+    (1, 22): "Anastazego, Wincentego", (1, 23): "Ildefonsa, Rajmunda", (1, 24): "Feliksa, Franciszka",
+    (1, 25): "Pawła, Miłosza", (1, 26): "Tymoteusza, Michała", (1, 27): "Przybysława, Anieli",
+    (1, 28): "Walerego, Radomira", (1, 29): "Zdzisława, Franciszka", (1, 30): "Macieja, Martyny",
+    (1, 31): "Jana, Marceli",
+    (2, 1): "Brygidy, Ignacego", (2, 2): "Marii, Miłosława", (2, 3): "Błażeja, Oskara",
+    (2, 4): "Andrzeja, Weroniki", (2, 5): "Agaty, Adelajdy", (2, 6): "Doroty, Bogdana",
+    (2, 7): "Ryszarda, Teodora", (2, 8): "Hieronima, Sebastiana", (2, 9): "Apolonii, Eryka",
+    (2, 10): "Elwiry, Jacka", (2, 11): "Grzegorza, Lucjana", (2, 12): "Eulalii, Radosława",
+    (2, 13): "Grzegorza, Katarzyny", (2, 14): "Cyryla, Metodego", (2, 15): "Jowity, Faustyna",
+    (2, 16): "Danuty, Juliana", (2, 17): "Aleksego, Zbigniewa", (2, 18): "Szymona, Konstancji",
+    (2, 19): "Arnolda, Konrada", (2, 20): "Leona, Ludomira", (2, 21): "Eleonory, Feliksa",
+    (2, 22): "Marty, Małgorzaty", (2, 23): "Romany, Damiana", (2, 24): "Macieja, Bogusza",
+    (2, 25): "Wiktora, Cezarego", (2, 26): "Mirosława, Aleksandra", (2, 27): "Gabriela, Anastazji",
+    (2, 28): "Romana, Ludomira", (2, 29): "Dobrogniewa, Romana",
+    (3, 1): "Antoniny, Radosława", (3, 2): "Heleny, Halszki", (3, 3): "Maryny, Kunegundy",
+    (3, 4): "Kazimierza, Łucji", (3, 5): "Adriana, Fryderyka", (3, 6): "Róży, Jordana",
+    (3, 7): "Tomasza, Perpetuy", (3, 8): "Beaty, Wincentego", (3, 9): "Franciszki, Dominiki",
+    (3, 10): "Cypriana, Marcela", (3, 11): "Ludosława, Konstantego", (3, 12): "Grzegorza, Justyny",
+    (3, 13): "Bożeny, Krystyny", (3, 14): "Leona, Matyldy", (3, 15): "Longina, Klemensa",
+    (3, 16): "Izabeli, Oktawii", (3, 17): "Patryka, Zbigniewa", (3, 18): "Cyryla, Edwarda",
+    (3, 19): "Józefa, Bogdana", (3, 20): "Klaudii, Eufemii", (3, 21): "Lubomira, Benedykta",
+    (3, 22): "Katarzyny, Bogusława", (3, 23): "Pelagii, Oktawiana", (3, 24): "Marka, Gabriela",
+    (3, 25): "Marioli, Wieńczysława", (3, 26): "Emanuela, Larysy", (3, 27): "Lidii, Ernesta",
+    (3, 28): "Anieli, Sykstusa", (3, 29): "Wiktoryna, Helmuta", (3, 30): "Anieli, Leonarda",
+    (3, 31): "Beniamina, Dobromira",
+    (4, 1): "Hugona, Grażyny", (4, 2): "Władysława, Franciszka", (4, 3): "Ryszarda, Pankracego",
+    (4, 4): "Izydora, Wacława", (4, 5): "Ireny, Wincentego", (4, 6): "Celestyna, Wilhelma",
+    (4, 7): "Rufina, Donata", (4, 8): "Cezaryny, Dionizego", (4, 9): "Marii, Dymitra",
+    (4, 10): "Michała, Makarego", (4, 11): "Filipa, Leona", (4, 12): "Juliusza, Lubosława",
+    (4, 13): "Przemysława, Hermenegildy", (4, 14): "Bereniki, Waleriana", (4, 15): "Ludwiny, Wacławy",
+    (4, 16): "Kseni, Cecylii", (4, 17): "Rudolfa, Roberta", (4, 18): "Bogusławy, Apoloniusza",
+    (4, 19): "Adolfa, Tymona", (4, 20): "Czesława, Agnieszki", (4, 21): "Anzelma, Bartosza",
+    (4, 22): "Kai, Łukasza", (4, 23): "Jerzego, Wojciecha", (4, 24): "Horacego, Wojciecha",
+    (4, 25): "Marka, Jarosława", (4, 26): "Marzeny, Klaudiusza", (4, 27): "Zyty, Teofila",
+    (4, 28): "Pawła, Walerii", (4, 29): "Rity, Katarzyny", (4, 30): "Mariana, Katarzyny",
+    (5, 1): "Józefa, Jeremiasza", (5, 2): "Zygmunta, Atanazego", (5, 3): "Marii, Aleksandra",
+    (5, 4): "Moniki, Floriana", (5, 5): "Ireny, Waldemara", (5, 6): "Judyty, Jakuba",
+    (5, 7): "Gizeli, Ludmiły", (5, 8): "Stanisława, Lizy", (5, 9): "Bożydara, Grzegorza",
+    (5, 10): "Izydora, Antoniny", (5, 11): "Igi, Miry", (5, 12): "Pankracego, Dominika",
+    (5, 13): "Serwacego, Roberta", (5, 14): "Bonifacego, Dobiesława", (5, 15): "Zofii, Nadziei",
+    (5, 16): "Andrzeja, Jędrzeja", (5, 17): "Sławomira, Weroniki", (5, 18): "Eryka, Feliksa",
+    (5, 19): "Piotra, Iwa", (5, 20): "Bazylego, Bernardyna", (5, 21): "Wiktora, Tymoteusza",
+    (5, 22): "Heleny, Wiesławy", (5, 23): "Iwony, Dezyderego", (5, 24): "Joanny, Zuzanny",
+    (5, 25): "Grzegorza, Urbana", (5, 26): "Filipa, Pauliny", (5, 27): "Augustyna, Juliana",
+    (5, 28): "Jaromira, Justa", (5, 29): "Magdaleny, Bogumiły", (5, 30): "Ferdynanda, Karola",
+    (5, 31): "Anieli, Petroneli",
+    (6, 1): "Jakuba, Justyna", (6, 2): "Marianny, Marcelina", (6, 3): "Leszka, Tamary",
+    (6, 4): "Karola, Franciszka", (6, 5): "Bonifacego, Waltera", (6, 6): "Norberta, Laurentego",
+    (6, 7): "Roberta, Wiesława", (6, 8): "Medarda, Maksyma", (6, 9): "Pelagii, Felicjana",
+    (6, 10): "Bogumiła, Małgorzaty", (6, 11): "Barnaby, Radomiła", (6, 12): "Janiny, Jana",
+    (6, 13): "Lucjana, Antoniego", (6, 14): "Bazylego, Elizy", (6, 15): "Wita, Jolanty",
+    (6, 16): "Aliny, Benona", (6, 17): "Laury, Marcjana", (6, 18): "Marka, Elżbiety",
+    (6, 19): "Gerwazego, Protazego", (6, 20): "Diny, Bogny", (6, 21): "Alicji, Alojzego",
+    (6, 22): "Pauliny, Tomasza", (6, 23): "Wandy, Zenona", (6, 24): "Jana, Danuty",
+    (6, 25): "Łucji, Wilhelma", (6, 26): "Jana, Pawła", (6, 27): "Maryli, Władysława",
+    (6, 28): "Leona, Ireneusza", (6, 29): "Piotra, Pawła", (6, 30): "Emilii, Lucyny",
+    (7, 1): "Haliny, Mariana", (7, 2): "Jagody, Urbana", (7, 3): "Jacka, Anatola",
+    (7, 4): "Odona, Malwiny", (7, 5): "Marii, Antoniego", (7, 6): "Gotarda, Dominiki",
+    (7, 7): "Cyryla, Metodego", (7, 8): "Edgara, Elżbiety", (7, 9): "Lukrecji, Weroniki",
+    (7, 10): "Sylwany, Witalisa", (7, 11): "Olgi, Kaliny", (7, 12): "Jana, Brunona",
+    (7, 13): "Henryka, Kingi", (7, 14): "Ulryka, Bonawentury", (7, 15): "Henryka, Włodzimierza",
+    (7, 16): "Mariki, Benity", (7, 17): "Aleksego, Bogdana", (7, 18): "Kamila, Szymona",
+    (7, 19): "Wincentego, Wodzisława", (7, 20): "Czesława, Hieronima", (7, 21): "Daniela, Dalidy",
+    (7, 22): "Marii, Magdaleny", (7, 23): "Stwosza, Bogny", (7, 24): "Kingi, Krystyny",
+    (7, 25): "Jakuba, Krzysztofa", (7, 26): "Anny, Mirosławy", (7, 27): "Lilii, Natalii",
+    (7, 28): "Aidy, Marceli", (7, 29): "Olafa, Marty", (7, 30): "Julity, Piotra",
+    (7, 31): "Ignacego, Lubomira",
+    (8, 1): "Nadieżdy, Justyna", (8, 2): "Kariny, Gustawa", (8, 3): "Lidii, Augusta",
+    (8, 4): "Dominika, Jana", (8, 5): "Marii, Oswalda", (8, 6): "Sławy, Jakuba",
+    (8, 7): "Klaudii, Kajetana", (8, 8): "Cypriana, Dominika", (8, 9): "Romana, Ryszarda",
+    (8, 10): "Bogdana, Borysa", (8, 11): "Klary, Lidii", (8, 12): "Lecha, Euzebii",
+    (8, 13): "Diany, Hipolita", (8, 14): "Alfreda, Euzebiusza", (8, 15): "Marii, Napoleona",
+    (8, 16): "Stefana, Rocha", (8, 17): "Anity, Elizy", (8, 18): "Ilony, Klary",
+    (8, 19): "Jana, Bolesława", (8, 20): "Bernarda, Samuela", (8, 21): "Franciszka, Joanny",
+    (8, 22): "Cezarego, Tymoteusza", (8, 23): "Apolinarego, Filipa", (8, 24): "Jerzego, Bartosza",
+    (8, 25): "Luizy, Ludwika", (8, 26): "Marii, Zefiryny", (8, 27): "Józefa, Moniki",
+    (8, 28): "Patrycji, Wyszomira", (8, 29): "Beaty, Jana", (8, 30): "Róży, Szczęsnego",
+    (8, 31): "Bohdana, Ramony",
+    (9, 1): "Bronisława, Idziego", (9, 2): "Juliana, Stefana", (9, 3): "Izabeli, Szymona",
+    (9, 4): "Idy, Lilianny", (9, 5): "Doroty, Wawrzyńca", (9, 6): "Beaty, Eugeniusza",
+    (9, 7): "Reginy, Melchiora", (9, 8): "Marii, Adrianny", (9, 9): "Piotra, Sergiusza",
+    (9, 10): "Łukasza, Mikołaja", (9, 11): "Jacka, Dagny", (9, 12): "Radzimira, Gwidona",
+    (9, 13): "Eugenii, Aureliusza", (9, 14): "Roksany, Bernarda", (9, 15): "Albina, Nikodema",
+    (9, 16): "Edyty, Korneliusza", (9, 17): "Franciszka, Roberta", (9, 18): "Irmy, Stanisława",
+    (9, 19): "Januarego, Konstancji", (9, 20): "Filipiny, Eustachego", (9, 21): "Jonasza, Mateusza",
+    (9, 22): "Tomasza, Maurycego", (9, 23): "Tekli, Bogusława", (9, 24): "Gerarda, Ruperta",
+    (9, 25): "Aurelii, Władysława", (9, 26): "Justyny, Cypriana", (9, 27): "Damiana, Amadeusza",
+    (9, 28): "Luby, Wacława", (9, 29): "Michała, Michaliny", (9, 30): "Wery, Honoriusza",
+    (10, 1): "Danuty, Remigiusza", (10, 2): "Teofila, Dionizego", (10, 3): "Teresy, Heliodora",
+    (10, 4): "Rozalii, Edwina", (10, 5): "Igora, Flawii", (10, 6): "Artura, Brunona",
+    (10, 7): "Marii, Marka", (10, 8): "Pelagii, Brygidy", (10, 9): "Arnolda, Dionizego",
+    (10, 10): "Pauliny, Franciszka", (10, 11): "Emila, Aldony", (10, 12): "Eustachego, Maksymiliana",
+    (10, 13): "Geralda, Edwarda", (10, 14): "Alana, Kaliksta", (10, 15): "Teresy, Jadwigi",
+    (10, 16): "Gawła, Florentyny", (10, 17): "Małgorzaty, Wiktora", (10, 18): "Juliusza, Łukasza",
+        (10, 19): "Pelagii, Piotra", (10, 20): "Ireny, Jana", (10, 21): "Urszuli, Hilarego",
+    (10, 22): "Filipa, Kordulii", (10, 23): "Marleny, Seweryna", (10, 24): "Rafała, Marcina",
+    (10, 25): "Darii, Wilhelminy", (10, 26): "Lucjana, Ewarysta", (10, 27): "Iwony, Sabiny",
+    (10, 28): "Szymona, Tadeusza", (10, 29): "Euzebii, Wioletty", (10, 30): "Zenobii, Przemysława",
+    (10, 31): "Urbana, Saturnina",
+    (11, 1): "Juliana, Łukasza", (11, 2): "Bohdany, Tobiasza", (11, 3): "Sylwii, Huberta",
+    (11, 4): "Karola, Olgierda", (11, 5): "Elżbiety, Sławomira", (11, 6): "Feliksa, Leonarda",
+    (11, 7): "Antoniego, Żytomira", (11, 8): "Sewera, Hadriana", (11, 9): "Ursyna, Todora",
+    (11, 10): "Leny, Ludomira", (11, 11): "Marcina, Bartłomieja", (11, 12): "Renaty, Witolda",
+    (11, 13): "Mikołaja, Stanisława", (11, 14): "Rogera, Serafiny", (11, 15): "Alberta, Leopolda",
+    (11, 16): "Gertrudy, Edmunda", (11, 17): "Grzegorza, Salomei", (11, 18): "Romana, Klaudyny",
+    (11, 19): "Elżbiety, Seweryna", (11, 20): "Anatola, Sędzimira", (11, 21): "Janusza, Konrada",
+    (11, 22): "Marka, Cecylii", (11, 23): "Adeli, Klemensa", (11, 24): "Flory, Emmy",
+    (11, 25): "Katarzyny, Erazma", (11, 26): "Delfiny, Sylwestra", (11, 27): "Waleriana, Wirgiliusza",
+    (11, 28): "Lesława, Zdzisława", (11, 29): "Błażeja, Saturnina", (11, 30): "Andrzeja, Maury",
+    (12, 1): "Natalii, Eligiusza", (12, 2): "Balbiny, Bibianny", (12, 3): "Franciszka, Ksawerego",
+    (12, 4): "Barbary, Krystiana", (12, 5): "Sabiny, Krystyny", (12, 6): "Mikołaja, Jaremy",
+    (12, 7): "Marcina, Ambrożego", (12, 8): "Marii, Światozara", (12, 9): "Wiesława, Leokadii",
+    (12, 10): "Julii, Danieli", (12, 11): "Damazego, Waldemara", (12, 12): "Dagmary, Aleksandra",
+    (12, 13): "Łucji, Otylii", (12, 14): "Alfreda, Izydora", (12, 15): "Niny, Celiny",
+    (12, 16): "Albiny, Zdzisławy", (12, 17): "Olimpii, Łazarza", (12, 18): "Gracjana, Bogusława",
+    (12, 19): "Gabrieli, Dariusza", (12, 20): "Bogumiły, Dominika", (12, 21): "Tomasza, Tomisława",
+    (12, 22): "Zenona, Honoraty", (12, 23): "Wiktorii, Sławomiry", (12, 24): "Adama, Ewy",
+    (12, 25): "Anastazji, Eugenii", (12, 26): "Dionizego, Szczepana", (12, 27): "Jana, Żanety",
+    (12, 28): "Teofilii, Godzisława", (12, 29): "Dawida, Tomasza", (12, 30): "Rainera, Eugeniusza",
+    (12, 31): "Sylwestra, Melanii",
+}
 
 SPECIAL_DAYS = {
     (1, 1): "Nowy Rok", (1, 2): "Dzień Introwertyka", (1, 4): "Dzień Brailla",
@@ -106,7 +236,6 @@ SPECIAL_DAYS = {
     (12, 24): "Wigilia", (12, 25): "Boże Narodzenie",
     (12, 26): "Drugi Dzień Świąt", (12, 31): "Sylwester"
 }
-
 FULL_MOON_NAMES = {
     1: "Wilczy Księżyc", 2: "Śnieżny Księżyc", 3: "Robaczy Księżyc",
     4: "Różowy Księżyc", 5: "Kwiatowy Księżyc", 6: "Truskawkowy Księżyc",
@@ -159,6 +288,7 @@ def box(x1, y1, x2, y2):
 def nth(seq, idx, default=None):
     it = list(seq)
     return it[idx] if -len(it) <= idx < len(it) else default
+
 def get_zodiac_and_transit(now):
     zodiacs = (
         ((1, 20), "Koziorożec", "♑"), ((2, 19), "Wodnik", "♒"),
@@ -212,7 +342,6 @@ def get_zodiac_and_transit(now):
 
     sub_lines.append(moon_part)
     return sun_name, sun_sym, sub_lines
-
 def fetch_weather_data():
     url = (
         f"https://open-meteo.com{LAT}&longitude={LON}"
@@ -222,14 +351,19 @@ def fetch_weather_data():
         f"&timezone={TIMEZONE}&forecast_days=7"
     )
     try:
-        return requests.get(url, timeout=15).json()
-    except Exception:
+        headers = {"User-Agent": "KindleWeatherStation/1.0"}
+        r = requests.get(url, headers=headers, timeout=20)
+        r.raise_for_status()
+        return r.json()
+    except Exception as e:
+        print(f"Błąd pobierania pogody: {e}")
         return {}
 
 def fetch_air_quality():
     url = f"https://open-meteo.com{LAT}&longitude={LON}&current=pm2_5&timezone={TIMEZONE}"
     try:
-        r = requests.get(url, timeout=10).json()
+        headers = {"User-Agent": "KindleWeatherStation/1.0"}
+        r = requests.get(url, headers=headers, timeout=15).json()
         pm25 = round(r.get("current", {}).get("pm2_5", 12))
         if pm25 <= 10:
             return "Znakomita", pm25, 0
@@ -379,7 +513,6 @@ def get_astronomy_info(now, cloud_cover_night=30):
         "extra_moon": extra_moon,
         "events": events
     }
-
 def get_polish_mzk_day_type(dt):
     y, m, d = dt.year, dt.month, dt.day
     a = y % 19
@@ -412,6 +545,7 @@ def get_polish_mzk_day_type(dt):
     elif dt.weekday() == 5:
         return "sobota", "Sobota"
     return "roboczy", "Roboczy"
+
 def scrape_grudziadz_stop(url, now_hhmm, filter_line=None, limit=3):
     if not url:
         return None
@@ -473,50 +607,92 @@ def get_mzk_departures(now):
         ko_items = [(ln, t, dr[:9]) for t, ln, dr in tmp[:2]]
 
     return day_label, tram_times, sn_items, ko_items
-
 def wind_deg_to_pl(deg):
     dirs = ("Pn", "Pn-Wsch", "Wsch", "Pd-Wsch", "Pd", "Pd-Zach", "Zach", "Pn-Zach")
     return nth(dirs, int((deg + 22.5) // 45) % 8, "Pn")
 
 def wmo_to_pl(code):
     if code == 0:
-        return "Słonecznie", "sun"
+        return "Słonecznie", "Słonecznie", "sun"
     elif code in (1, 2):
-        return "Małe zachmurzenie", "partly"
-    elif code in (3,):
-        return "Pochmurno", "cloud"
+        return "Małe zachmurzenie", "Małe zachm.", "partly"
+    elif code == 3:
+        return "Pochmurno", "Pochmurno", "cloud"
     elif code in (45, 48):
-        return "Mgła", "cloud"
+        return "Mgła", "Mgła", "cloud"
     elif code in (51, 53, 55, 61, 80):
-        return "Przelotny deszcz", "rain"
+        return "Przelotny deszcz", "Przel. deszcz", "rain"
     elif code in (63, 65, 81, 82):
-        return "Opady deszczu", "rain"
+        return "Opady deszczu", "Deszcz", "rain"
     elif code in (71, 73, 75, 77, 85, 86):
-        return "Opady śniegu", "snow"
+        return "Opady śniegu", "Śnieg", "snow"
     elif code in (95, 96, 99):
-        return "Burza", "storm"
-    return "Zachmurzenie", "cloud"
+        return "Burza", "Burza", "storm"
+    return "Zachmurzenie", "Zachmurz.", "cloud"
+
+def draw_fluffy_cloud(draw, cx, cy, scale=1.0, fill="#E6E6E6"):
+    s = scale
+    circles = (
+        (cx - int(18*s), cy + int(2*s), int(13*s)),
+        (cx - int(6*s), cy - int(8*s), int(16*s)),
+        (cx + int(11*s), cy - int(3*s), int(13*s)),
+        (cx + int(20*s), cy + int(4*s), int(10*s)),
+    )
+    for x, y, r in circles:
+        draw.ellipse(box(x - r, y - r, x + r, y + r), fill="#000000")
+    draw.rectangle(box(cx - int(18*s), cy + int(2*s), cx + int(20*s), cy + int(15*s)), fill="#000000")
+    for x, y, r in circles:
+        ri = max(1, r - 3)
+        draw.ellipse(box(x - ri, y - ri, x + ri, y + ri), fill=fill)
+    draw.rectangle(box(cx - int(18*s), cy + int(2*s), cx + int(20*s), cy + int(12*s)), fill=fill)
 
 def draw_weather_icon(draw, cx, cy, size, kind):
-    r = size // 2
+    s = size / 60.0
     if kind == "sun":
-        draw.ellipse(box(cx - r//2, cy - r//2, cx + r//2, cy + r//2), fill="#CCCCCC", outline="#000000", width=3)
+        r = int(15 * s)
+        draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#CCCCCC", outline="#000000", width=3)
         for a in range(0, 360, 45):
             rad = math.radians(a)
-            x1, y1 = cx + int(math.cos(rad) * (r * 0.65)), cy + int(math.sin(rad) * (r * 0.65))
-            x2, y2 = cx + int(math.cos(rad) * (r * 0.95)), cy + int(math.sin(rad) * (r * 0.95))
-            draw.line(box(x1, y1, x2, y2), fill="#000000", width=3)
+            x1, y1 = cx + int(math.cos(rad) * (r + 4*s)), cy + int(math.sin(rad) * (r + 4*s))
+            x2, y2 = cx + int(math.cos(rad) * (r + 11*s)), cy + int(math.sin(rad) * (r + 11*s))
+            draw.line(box(x1, y1, x2, y2), fill="#000000", width=max(2, int(3*s)))
     elif kind == "partly":
-        draw.ellipse(box(cx + 2, cy - r//2 - 4, cx + r//2 + 8, cy + 4), fill="#BBBBBB", outline="#000000", width=2)
-        draw.rounded_rectangle(box(cx - r + 4, cy - 4, cx + r - 6, cy + r//2 + 4), radius=12, fill="#E5E5E5", outline="#000000", width=3)
+        sx, sy, sr = cx + int(14*s), cy - int(10*s), int(11*s)
+        draw.ellipse(box(sx - sr, sy - sr, sx + sr, sy + sr), fill="#BDBDBD", outline="#000000", width=2)
+        for a in (-45, 0, 45, -90):
+            rad = math.radians(a)
+            x1, y1 = sx + int(math.cos(rad) * (sr + 3*s)), sy + int(math.sin(rad) * (sr + 3*s))
+            x2, y2 = sx + int(math.cos(rad) * (sr + 8*s)), sy + int(math.sin(rad) * (sr + 8*s))
+            draw.line(box(x1, y1, x2, y2), fill="#000000", width=2)
+        draw_fluffy_cloud(draw, cx - int(4*s), cy + int(4*s), scale=s*0.95, fill="#EAEAEA")
     elif kind in ("cloud", "rain", "snow", "storm"):
-        draw.rounded_rectangle(box(cx - r + 4, cy - r//3, cx + r - 4, cy + r//3 + 4), radius=12, fill="#DDDDDD", outline="#000000", width=3)
+        draw_fluffy_cloud(draw, cx, cy - int(2*s), scale=s, fill="#E2E2E2")
         if kind == "rain":
-            for dx in (-12, 0, 12):
-                draw.line(box(cx + dx, cy + r//3 + 8, cx + dx - 4, cy + r//3 + 18), fill="#000000", width=2)
+            for dx in (-11, 0, 11):
+                x0 = cx + int(dx*s)
+                y0 = cy + int(16*s)
+                draw.line(box(x0, y0, x0 - int(4*s), y0 + int(9*s)), fill="#000000", width=max(2, int(2.5*s)))
         elif kind == "snow":
-            for dx in (-12, 0, 12):
-                draw.ellipse(box(cx + dx - 2, cy + r//3 + 10, cx + dx + 2, cy + r//3 + 14), fill="#000000")
+            for dx in (-11, 0, 11):
+                x0 = cx + int(dx*s)
+                y0 = cy + int(19*s)
+                draw.ellipse(box(x0 - 2, y0 - 2, x0 + 2, y0 + 2), fill="#000000")
+        elif kind == "storm":
+            pts_b = ((cx, cy + int(12*s)), (cx - int(5*s), cy + int(21*s)), (cx + int(1*s), cy + int(21*s)), (cx - int(3*s), cy + int(30*s)))
+            draw.line(pts_b, fill="#000000", width=max(2, int(2.5*s)))
+
+def draw_detail_icon(draw, x, y, kind):
+    if kind == "drop":
+        draw.polygon(((x + 7, y), (x + 1, y + 10), (x + 13, y + 10)), fill="#222222")
+        draw.ellipse(box(x + 1, y + 6, x + 13, y + 16), fill="#222222")
+    elif kind == "wind":
+        draw.line(box(x, y + 4, x + 12, y + 4), fill="#111111", width=2)
+        draw.arc(box(x + 9, y, x + 15, y + 5), start=270, end=90, fill="#111111", width=2)
+        draw.line(box(x + 2, y + 9, x + 15, y + 9), fill="#111111", width=2)
+        draw.line(box(x, y + 14, x + 10, y + 14), fill="#111111", width=2)
+    elif kind == "leaf":
+        draw.ellipse(box(x + 1, y + 2, x + 15, y + 13), fill="#CCCCCC", outline="#000000", width=2)
+        draw.line(box(x, y + 14, x + 13, y + 3), fill="#000000", width=2)
 
 def draw_sun_horizon_icon(draw, cx, cy):
     draw.pieslice(box(cx - 10, cy - 6, cx + 10, cy + 14), start=180, end=360, fill="#111111")
@@ -532,6 +708,7 @@ def draw_clock_icon(draw, cx, cy):
     draw.ellipse(box(cx - 13, cy - 13, cx + 13, cy + 13), outline="#000000", width=2)
     draw.line(box(cx, cy, cx, cy - 8), fill="#000000", width=2)
     draw.line(box(cx, cy, cx + 6, cy + 3), fill="#000000", width=2)
+
 def draw_room_icon(draw, x, y, room_type):
     if room_type == "salon":
         draw.rounded_rectangle(box(x + 2, y, x + 22, y + 10), radius=2, outline="#000000", width=2)
@@ -551,18 +728,62 @@ def draw_room_icon(draw, x, y, room_type):
         draw.ellipse(box(x + 14, y + 8, x + 16, y + 10), fill="#000000")
         draw.ellipse(box(x + 10, y + 12, x + 14, y + 15), fill="#000000")
 
-def draw_moon_vector(draw, cx, cy, r, illum, waxing):
-    draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#666666", outline="#000000", width=3)
-    if illum > 5:
-        if illum >= 95:
-            draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#E8E8E8", outline="#000000", width=3)
-        elif waxing:
-            draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=270, end=90, fill="#E8E8E8", outline="#000000", width=2)
-        else:
-            draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=90, end=270, fill="#E8E8E8", outline="#000000", width=2)
-    draw.ellipse(box(cx - r//3, cy - r//4, cx - r//3 + 8, cy - r//4 + 8), outline="#444444", width=2)
-    draw.ellipse(box(cx + r//5, cy + r//6, cx + r//5 + 10, cy + r//6 + 10), outline="#444444", width=2)
-    draw.ellipse(box(cx - r//6, cy + r//3, cx - r//6 + 6, cy + r//3 + 6), outline="#444444", width=1)
+def draw_realistic_moon(base_img, cx, cy, r, illum, waxing):
+    size = r * 2 + 4
+    moon_tile = Image.new("L", (size, size), 255)
+    px = moon_tile.load()
+    c = size // 2
+    maria = (
+        (-0.32, -0.25, 0.34, 145),
+        (0.15, -0.30, 0.28, 150),
+        (0.28, 0.05, 0.25, 155),
+        (-0.15, 0.15, 0.30, 160),
+        (-0.45, 0.10, 0.20, 150),
+        (0.05, -0.05, 0.22, 165),
+    )
+    craters = (
+        (-0.10, 0.55, 0.10, 180),
+        (0.35, -0.45, 0.09, 175),
+        (-0.50, -0.35, 0.08, 170),
+        (0.45, 0.38, 0.11, 180),
+        (0.05, 0.35, 0.07, 175),
+    )
+    f = illum / 100.0
+    k = 1.0 - 2.0 * f
+
+    for y in range(size):
+        dy = (y - c) / float(r)
+        if abs(dy) > 1.0:
+            continue
+        x_edge = math.sqrt(max(0.0, 1.0 - dy * dy))
+        for x in range(size):
+            dx = (x - c) / float(r)
+            dist = math.sqrt(dx * dx + dy * dy)
+            if dist <= 1.0:
+                val = 228 - int((dist ** 2.2) * 35)
+                for mx, my, mr, mval in maria:
+                    d_m = math.sqrt((dx - mx) ** 2 + (dy - my) ** 2)
+                    if d_m < mr:
+                        blend = 1.0 - (d_m / mr)
+                        val = int(val * (1.0 - 0.45 * blend) + mval * (0.45 * blend))
+                for crx, cry, crr, crval in craters:
+                    d_c = math.sqrt((dx - crx) ** 2 + (dy - cry) ** 2)
+                    if d_c < crr:
+                        val = crval
+                    elif d_c < crr + 0.03:
+                        val = min(245, val + 18)
+
+                term_x = k * x_edge if waxing else -k * x_edge
+                lit = (dx >= term_x) if waxing else (dx <= term_x)
+                if not lit:
+                    val = int(val * 0.28)
+                if dist > 0.93:
+                    val = 20
+                px[x, y] = max(0, min(255, val))
+
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((c - r, c - r, c + r, c + r), fill=255)
+    base_img.paste(moon_tile, (cx - c, cy - c), mask)
 
 def draw_astro_event_icon(draw, cx, cy, ev_type, invert=False):
     fg = "#FFFFFF" if invert else "#000000"
@@ -585,17 +806,6 @@ def draw_astro_event_icon(draw, cx, cy, ev_type, invert=False):
 
 def draw_transit_icon(draw, x, y, kind):
     if kind == "tram":
-        draw.line(box(x + 4, y, x + 10, y - 3), fill="#000000", width=2)
-        draw.line(box(x + 10, y - 3, x + 6, y - 6), fill="#000000", width=2)
-        draw.rounded_rectangle(box(x, y, x + 14, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
-        draw.rectangle(box(x + 2, y + 2, x + 12, y + 7), fill="#CCCCCC")
-        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
-        draw.ellipse(box(x + 9, y + 12, x + 12, y + 15), fill="#000000")
-    else:
-        draw.rounded_rectangle(box(x, y + 1, x + 15, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
-        draw.rectangle(box(x + 2, y + 3, x + 13, y + 8), fill="#CCCCCC")
-        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
-        draw.ellipse(box(x + 10, y + 12, x + 13, y + 15), fill="#000000")
 def generate_dashboard():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     weather = fetch_weather_data()
@@ -611,11 +821,12 @@ def generate_dashboard():
     f_bat = ImageFont.truetype(FONT_BOLD, 11)
     f_huge = ImageFont.truetype(FONT_BOLD, 92)
     f_desc = ImageFont.truetype(FONT_BOLD, 21)
-    f_mid = ImageFont.truetype(FONT_BOLD, 14)
-    f_mid_reg = ImageFont.truetype(FONT_REG, 14)
+    f_mid = ImageFont.truetype(FONT_BOLD, 13)
+    f_mid_reg = ImageFont.truetype(FONT_REG, 13)
     f_sun_b = ImageFont.truetype(FONT_BOLD, 16)
     f_small = ImageFont.truetype(FONT_REG, 12)
     f_small_b = ImageFont.truetype(FONT_BOLD, 12)
+    f_tiny = ImageFont.truetype(FONT_REG, 10)
     f_tiny_b = ImageFont.truetype(FONT_BOLD, 11)
     f_day_b = ImageFont.truetype(FONT_BOLD, 16)
     f_day_r = ImageFont.truetype(FONT_REG, 15)
@@ -630,14 +841,7 @@ def generate_dashboard():
     miesiace_skrot = ("", "sty.", "lut.", "mar.", "kwi.", "maj", "cze.",
                       "lip.", "sie.", "wrz.", "paź.", "lis.", "gru.")
 
-    imieniny_str = ""
-    if HAS_IMIENINY:
-        raw_im = imieniny_dnia(now.month, now.day)
-        if isinstance(raw_im, str):
-            imieniny_str = raw_im
-        elif raw_im:
-            imieniny_str = ", ".join(list(raw_im)[:2])
-
+    imieniny_str = IMIENINY_DB.get((now.month, now.day), "")
     special_str = SPECIAL_DAYS.get((now.month, now.day), "")
     full_day = nth(dni_tyg, now.weekday())
     short_day = nth(dni_tyg_skrot, now.weekday())
@@ -658,10 +862,10 @@ def generate_dashboard():
         (short_day, short_month, short_sp),
     )
 
-    MAX_TOP_W = 540
+    MAX_TOP_W = 545
     top_info = ""
     for d_txt, m_txt, sp_txt in variants:
-        top_info = f"{d_txt}, {now.day} {m_txt} {now.year} • Akt. {now.strftime('%H:%M')}"
+        top_info = f"• {d_txt}, {now.day} {m_txt} {now.year} • Akt. {now.strftime('%H:%M')}"
         if imieniny_str:
             top_info += f" • Im. {imieniny_str}"
         if sp_txt:
@@ -672,7 +876,7 @@ def generate_dashboard():
     while draw.textlength(top_info, font=f_top_reg) > MAX_TOP_W and len(top_info) > 10:
         top_info = top_info[:-4] + "..."
 
-    draw.text((195, 9), top_info, font=f_top_reg, fill="#EEEEEE")
+    draw.text((192, 9), top_info, font=f_top_reg, fill="#EEEEEE")
 
     bat_pct = int(os.getenv("KINDLE_BAT", "84"))
     bx, by, bw, bh = 746, 7, 40, 18
@@ -690,10 +894,10 @@ def generate_dashboard():
     wind_spd = round(curr.get("wind_speed_10m", 0))
     wind_dir = wind_deg_to_pl(curr.get("wind_direction_10m", 0))
     pressure = round(curr.get("surface_pressure", 1013))
-    desc_pl, icon_kind = wmo_to_pl(curr.get("weather_code", 3))
+    desc_pl, _, icon_kind = wmo_to_pl(curr.get("weather_code", 3))
 
     draw.text((22, 38), f"{temp_now}°C", font=f_huge, fill="#000000")
-    draw_weather_icon(draw, 325, 88, 90, icon_kind)
+    draw_weather_icon(draw, 325, 88, 92, icon_kind)
     draw.text((35, 144), desc_pl, font=f_desc, fill="#111111")
 
     draw.rounded_rectangle(box(435, 42, 785, 190), radius=12, fill="#E4E4E4")
@@ -715,8 +919,8 @@ def generate_dashboard():
         draw.text((hx - 12, hy - 22), f"{ht}°C", font=f_small_b, fill="#000000")
         h_label = str(nth(h_time_arr, curr_hour_idx + i + 1, "12:00"))[-5:]
         draw.text((hx - 16, 120), h_label, font=f_small_b, fill="#222222")
-        _, h_kind = wmo_to_pl(nth(h_code_arr, curr_hour_idx + i + 1, 3))
-        draw_weather_icon(draw, hx, 160, 38, h_kind)
+        _, _, h_kind = wmo_to_pl(nth(h_code_arr, curr_hour_idx + i + 1, 3))
+        draw_weather_icon(draw, hx, 160, 36, h_kind)
 
     first_pt = nth(pts, 0, (468, 88))
     last_pt = nth(pts, -1, (748, 88))
@@ -735,13 +939,25 @@ def generate_dashboard():
     p_prev = nth(p_arr, max(0, curr_hour_idx - 3), pressure)
     p_arrow = "↗" if pressure > p_prev + 1 else ("↘" if pressure < p_prev - 1 else "→")
 
-    draw.text((20, 178), f"Opady: {precip_type} • Prawdopodobieństwo: {precip_prob}% • Ilość: {precip_sum} mm", font=f_mid_reg, fill="#111111")
-    draw.text((20, 202), f"Odczuwalna: {feels_like}°C • Wiatr: {wind_spd} km/h ({wind_dir}) • Ciśnienie: {pressure} hPa {p_arrow}", font=f_mid_reg, fill="#111111")
+    draw_detail_icon(draw, 18, 178, "drop")
+    draw_mixed_line(draw, 40, 178, (
+        ("Opady: ", False), (precip_type, True),
+        (" • Prawdop.: ", False), (f"{precip_prob}%", True),
+        (" • Ilość: ", False), (f"{precip_sum} mm", True),
+    ), f_mid_reg, f_mid)
 
-    leaf_fills = ("#FFFFFF", "#CCCCCC", "#777777", "#111111")
-    draw.ellipse(box(20, 228, 36, 240), fill=nth(leaf_fills, aq_level, "#CCCCCC"), outline="#000000", width=2)
-    draw.line(box(18, 241, 34, 229), fill="#000000", width=2)
-    draw.text((43, 226), f"Jakość powietrza: {aq_label} (PM2.5: {pm25} µg/m³) • Wilgotność: {hum_now}%", font=f_mid_reg, fill="#111111")
+    draw_detail_icon(draw, 18, 202, "wind")
+    draw_mixed_line(draw, 40, 202, (
+        ("Odczuwalna: ", False), (f"{feels_like}°C", True),
+        (" • Wiatr: ", False), (f"{wind_spd} km/h ({wind_dir})", True),
+        (" • Ciśn.: ", False), (f"{pressure} hPa {p_arrow}", True),
+    ), f_mid_reg, f_mid)
+
+    draw_detail_icon(draw, 18, 226, "leaf")
+    draw_mixed_line(draw, 40, 226, (
+        ("Jakość powietrza: ", False), (f"{aq_label} (PM2.5: {pm25} µg/m³)", True),
+        (" • Wilg.: ", False), (f"{hum_now}%", True),
+    ), f_mid_reg, f_mid)
 
     try:
         sr_raw = nth(daily.get("sunrise", ()), 0) or "07:00"
@@ -777,12 +993,12 @@ def generate_dashboard():
     events = astro.get("events", ())
 
     if not events:
-        draw_moon_vector(draw, 540, 285, 32, astro.get("illum", 50), astro.get("waxing", True))
+        draw_realistic_moon(img, 540, 285, 34, astro.get("illum", 50), astro.get("waxing", True))
         draw.text((588, 268), astro.get("phase_name", ""), font=f_mid, fill="#000000")
         if astro.get("extra_moon"):
             draw.text((588, 290), astro.get("extra_moon"), font=f_small, fill="#333333")
     else:
-        draw_moon_vector(draw, 535, 228, 24, astro.get("illum", 50), astro.get("waxing", True))
+        draw_realistic_moon(img, 535, 228, 26, astro.get("illum", 50), astro.get("waxing", True))
         draw.text((572, 212), astro.get("phase_name", ""), font=f_mid, fill="#000000")
         if astro.get("extra_moon"):
             draw.text((572, 232), astro.get("extra_moon"), font=f_small, fill="#333333")
@@ -827,17 +1043,17 @@ def generate_dashboard():
             if d < 6:
                 draw.line(box(cx + col_w - 2, 318, cx + col_w - 2, 536), fill="#CCCCCC", width=1)
 
-        draw.text((cx + 12, 318), nth(dni_krotkie, wd, "PON"), font=f_day_b, fill="#000000")
+        draw.text((cx + 30, 326), nth(dni_krotkie, wd, "PON"), font=f_day_b, fill="#000000", anchor="mm")
         tmax = round(nth(d_tmax_arr, d, 0))
         tmin = round(nth(d_tmin_arr, d, 0))
-        draw.text((cx + 6, 348), f"{tmax}°", font=f_day_b, fill="#000000")
-        draw.text((cx + 34, 349), f"/{tmin}°", font=f_day_r, fill="#555555")
+        draw.text((cx + 5, 348), f"{tmax}°", font=f_day_b, fill="#000000")
+        draw.text((cx + 33, 349), f"/{tmin}°", font=f_day_r, fill="#555555")
 
-        d_desc, d_kind = wmo_to_pl(nth(d_code_arr, d, 3))
+        _, d_short_desc, d_kind = wmo_to_pl(nth(d_code_arr, d, 3))
         draw_weather_icon(draw, cx + 30, 412, 42, d_kind)
-        words = d_desc.split(" ")
+        words = d_short_desc.split(" ")
         for idx_w, w_str in enumerate(words[:2]):
-            draw.text((cx + 4, 460 + idx_w * 15), w_str, font=f_small, fill="#222222")
+            draw.text((cx + 30, 468 + idx_w * 14), w_str, font=f_tiny, fill="#222222", anchor="mm")
 
     draw.rounded_rectangle(box(476, 366, 785, 544), radius=12, fill="#E0E0E0")
     draw.line(box(630, 376, 630, 534), fill="#BBBBBB", width=1)
@@ -878,7 +1094,7 @@ def generate_dashboard():
     draw_transit_icon(draw, 24, 556, "tram")
     if tram_times:
         tram_str = " • ".join(tram_times)
-        draw.text((44, 554), f"Chełmińska (Linia 2 → Tarpno) [{mzk_day_label}]:", font=f_small_b, fill="#000000")
+        draw.text((44, 554), f"Chełmińska (L2 → Tarpno) [{mzk_day_label}]:", font=f_small_b, fill="#000000")
         draw.text((44, 572), tram_str, font=f_mid, fill="#000000")
     else:
         draw.text((44, 563), f"Tramwaj 2: Brak kursów nocnych [{mzk_day_label}]", font=f_small, fill="#444444")
