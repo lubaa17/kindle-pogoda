@@ -1,0 +1,40 @@
+yaml
+name: Aktualizacja Stacji Pogody Kindle
+
+on:
+  schedule:
+    # Generuje obrazek o :25 i :55 każdej godziny między 04:00 a 22:30 UTC (05:00-23:30 w Polsce)
+    - cron: '25,55 4-22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobranie repozytorium
+        uses: actions/checkout@v4
+
+      - name: Konfiguracja Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalacja bibliotek i czcionek
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+          pip install -r requirements.txt
+
+      - name: Generowanie obrazu weather.png
+        run: python weather_station.py
+
+      - name: Zapisanie obrazu w repozytorium
+        run: |
+          git config --local user.email "github-actions[bot]@://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add weather.png
+          git diff --quiet && git diff --staged --quiet || git commit -m "Aktualizacja pogody"
+          git push
