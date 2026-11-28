@@ -405,6 +405,75 @@ def get_polish_mzk_day_type(dt):
     }
     fixed_holidays = {
         (1, 1), (1, 6), (5, 1), (5, 3), (8, 15),
+        (11, 1), (11, 11), (12, 24), (12, 25), (12, 26),
+    }
+    if (m, d) in fixed_holidays or dt.date() in movable_holidays or dt.weekday() == 6:
+        return "swieto", "Święto"
+    elif dt.weekday() == 5:
+        return "sobota", "Sobota"
+    return "roboczy", "Roboczy"
+def scrape_grudziadz_stop(url, now_hhmm, filter_line=None, limit=3):
+    if not url:
+        return None
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        resp = requests.get(url, headers=headers, timeout=10)
+        soup = BeautifulSoup(resp.text, "html.parser")
+        departures = []
+        for row in soup.find_all("tr"):
+            cols = tuple(c.get_text(" ", strip=True) for c in row.find_all(("td", "th")))
+            if len(cols) >= 2:
+                line_num = nth(cols, 0, "").strip()
+                if filter_line and line_num != filter_line:
+                    continue
+                direction = nth(cols, 1, "Centrum").strip() if len(cols) > 2 else "Centrum"
+                rest_text = " ".join(cols)
+                times_found = re.findall(r"\b([0-2]\d:[0-5]\d)\b", rest_text)
+                for t_str in times_found:
+                    if t_str >= now_hhmm:
+                        departures.append((t_str, line_num, direction))
+        departures.sort(key=lambda x: nth(x, 0, ""))
+        return departures[:limit] if departures else []
+    except Exception:
+        return None
+
+def get_mzk_departures(now):
+    now_hhmm = now.strftime("%H:%M")
+    day_key, day_label = get_polish_mzk_day_type(now)
+
+    tram_live = scrape_grudziadz_stop(MZK_URLS.get("tramwaj_2"), now_hhmm, filter_line="2", limit=3)
+    if tram_live is not None:
+        tram_times = [t for t, _, _ in tram_live]
+    else:
+        fb_tram = FALLBACK_MZK.get("tramwaj_2", {}).get(day_key, ())
+        tram_times = [t for t in fb_tram if t >= now_hhmm][:3]
+
+    sn_live = scrape_grudziadz_stop(MZK_URLS.get("sniadeckich"), now_hhmm, limit=2)
+    if sn_live is not None:
+        sn_items = [(ln, t, dr[:9]) for t, ln, dr in sn_live]
+    else:
+        tmp = []
+        for item in FALLBACK_MZK.get("sniadeckich", ()):
+            for t in item.get(day_key, ()):
+                if t >= now_hhmm:
+                    tmp.append((t, item.get("linia"), item.get("kierunek")))
+        tmp.sort(key=lambda x: nth(x, 0, ""))
+        sn_items = [(ln, t, dr[:9]) for t, ln, dr in tmp[:2]]
+
+    ko_live = scrape_grudziadz_stop(MZK_URLS.get("korczaka"), now_hhmm, limit=2)
+    if ko_live is not None:
+        ko_items = [(ln, t, dr[:9]) for t, ln, dr in ko_live]
+    else:
+        tmp = []
+        for item in FALLBACK_MZK.get("korczaka", ()):
+            for t in item.get(day_key, ()):
+                if t >= now_hhmm:
+                    tmp.append((t, item.get("linia"), item.get("kierunek")))
+        tmp.sort(key=lambda x: nth(x, 0, ""))
+        ko_items = [(ln, t, dr[:9]) for t, ln, dr in tmp[:2]]
+
+    return day_label, tram_times, sn_items, ko_items
+
 def wind_deg_to_pl(deg):
     dirs = ("Pn", "Pn-Wsch", "Wsch", "Pd-Wsch", "Pd", "Pd-Zach", "Zach", "Pn-Zach")
     return nth(dirs, int((deg + 22.5) // 45) % 8, "Pn")
