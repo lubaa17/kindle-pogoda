@@ -1,0 +1,23 @@
+name: Pogoda Kindle
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '25,55 4-22 * * *'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core && pip install -r requirements.txt
+      - run: python weather_station.py
+      - run: |
+          git config --local user.email "actions@github.com"
+          git config --local user.name "GitHub Actions"
+          git add weather.png
+          git diff --quiet && git diff --staged --quiet || git commit -m "Update"
+          git push
