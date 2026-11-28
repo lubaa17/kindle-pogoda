@@ -806,6 +806,25 @@ def draw_astro_event_icon(draw, cx, cy, ev_type, invert=False):
 
 def draw_transit_icon(draw, x, y, kind):
     if kind == "tram":
+        draw.line(box(x + 4, y, x + 10, y - 3), fill="#000000", width=2)
+        draw.line(box(x + 10, y - 3, x + 6, y - 6), fill="#000000", width=2)
+        draw.rounded_rectangle(box(x, y, x + 14, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
+        draw.rectangle(box(x + 2, y + 2, x + 12, y + 7), fill="#CCCCCC")
+        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
+        draw.ellipse(box(x + 9, y + 12, x + 12, y + 15), fill="#000000")
+    else:
+        draw.rounded_rectangle(box(x, y + 1, x + 15, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
+        draw.rectangle(box(x + 2, y + 3, x + 13, y + 8), fill="#CCCCCC")
+        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
+        draw.ellipse(box(x + 10, y + 12, x + 13, y + 15), fill="#000000")
+
+def draw_mixed_line(draw, x, y, segments, f_reg, f_bold):
+    cx = x
+    for txt, is_bold in segments:
+        fnt = f_bold if is_bold else f_reg
+        draw.text((cx, y), txt, font=fnt, fill="#111111")
+        cx += int(draw.textlength(txt, font=fnt))
+
 def generate_dashboard():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     weather = fetch_weather_data()
