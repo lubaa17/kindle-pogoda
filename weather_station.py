@@ -290,7 +290,7 @@ def get_astronomy_info(now, cloud_cover_night=30):
     ec_title = nth(eclipse_entry, 0, "") if eclipse_entry else ""
     is_eclipse_moon = (eclipse_entry is not None) and ("Księżyca" in ec_title)
 
-    prev_full = obs.previous_full_moon(obs.date).datetime()
+    prev_full = ephem.previous_full_moon(obs.date).datetime()
     is_blue_moon = (illum >= 97) and (prev_full.month == now.month) and ((now_utc.replace(tzinfo=None) - prev_full).days > 20)
 
     if illum >= 97:
