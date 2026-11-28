@@ -1,4 +1,3 @@
-python
 import os
 import re
 import math
@@ -15,21 +14,16 @@ try:
 except ImportError:
     HAS_IMIENINY = False
 
-# ==========================================
-# KONFIGURACJA UŻYTKOWNIKA (GRUDZIĄDZ, STRZEMIĘCIN)
-# ==========================================
 CITY_NAME = "GRUDZIĄDZ, Strzemięcin"
 LAT = 53.4578
 LON = 18.7556
 TIMEZONE = "Europe/Warsaw"
 
-# Ustaw na True, gdy kupisz i podłączysz czujniki Tuya
 USE_TUYA_SENSORS = False
 DEFAULT_SALON = ("21.8°C", "46%")
 DEFAULT_SYPIALNIA = ("19.4°C", "51%")
 DEFAULT_DZIECKO = ("21.0°C", "49%")
 
-# Linki z rozklady.grudziadz.pl (wklej w cudzysłowy)
 MZK_URLS = {
     "tramwaj_2": "",
     "sniadeckich": "",
@@ -39,9 +33,6 @@ MZK_URLS = {
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
-# ==========================================
-# BAZA ŚWIĄT I DNI NIETYPOWYCH (CAŁY ROK)
-# ==========================================
 SPECIAL_DAYS = {
     (1, 1): "Nowy Rok", (1, 2): "Dzień Introwertyka", (1, 4): "Dzień Brailla",
     (1, 6): "Święto Trzech Króli", (1, 8): "Dzień Sprzątania Biurka",
@@ -168,10 +159,6 @@ def box(x1, y1, x2, y2):
 def nth(seq, idx, default=None):
     it = list(seq)
     return it[idx] if -len(it) <= idx < len(it) else default
-
-# ==========================================
-# ZODIAK, RETROGRADACJE I ZNAK KSIĘŻYCA
-# ==========================================
 def get_zodiac_and_transit(now):
     zodiacs = (
         ((1, 20), "Koziorożec", "♑"), ((2, 19), "Wodnik", "♒"),
@@ -192,106 +179,98 @@ def get_zodiac_and_transit(now):
     obs = ephem.Observer()
     obs.date = now_utc.strftime("%Y/%m/%d %H:%M:%S")
     obs_prev = ephem.Observer()
-obs_prev.date = (now_utc - datetime.timedelta(hours=24)).strftime("%Y/%m/%d %H:%M:%S")
-planets_to_check = (
-("Merkury", "☿", ephem.Mercury),
-("Wenus", "♀", ephem.Venus),
-("Mars", "♂", ephem.Mars),
-)
-retro_list = []
-for p_name, p_sym, p_cls in planets_to_check:
-lon_now = math.degrees(ephem.Ecliptic(p_cls(obs)).lon)
-lon_prev = math.degrees(ephem.Ecliptic(p_cls(obs_prev)).lon)
-diff = (lon_now - lon_prev + 180) % 360 - 180
-if diff < 0:
-retro_list.append((p_name, p_sym))
-moon_signs_loc = (
-"Baranie", "Byku", "Bliźniętach", "Raku", "Lwie", "Pannie",
-"Wadze", "Skorpionie", "Strzelcu", "Koziorożcu", "Wodniku", "Rybach"
-)
-moon_lon = math.degrees(ephem.Ecliptic(ephem.Moon(obs)).lon) % 360
-moon_sign = nth(moon_signs_loc, int(moon_lon // 30), "Baranie")
-moon_part = f"☽ w {moon_sign}"
-sub_lines = []
-if len(retro_list) == 1:
-p_name, p_sym = nth(retro_list, 0)
-sub_lines.append(f"{p_sym} {p_name} (R)")
-elif len(retro_list) > 1:
-syms = " ".join(f"{sym} {name}" for name, sym in retro_list)
-sub_lines.append(f"{syms} (R)")
-sub_lines.append(moon_part)
-return sun_name, sun_sym, sub_lines
+    obs_prev.date = (now_utc - datetime.timedelta(hours=24)).strftime("%Y/%m/%d %H:%M:%S")
 
-==========================================
+    planets_to_check = (
+        ("Merkury", "☿", ephem.Mercury),
+        ("Wenus", "♀", ephem.Venus),
+        ("Mars", "♂", ephem.Mars),
+    )
+    retro_list = []
+    for p_name, p_sym, p_cls in planets_to_check:
+        lon_now = math.degrees(ephem.Ecliptic(p_cls(obs)).lon)
+        lon_prev = math.degrees(ephem.Ecliptic(p_cls(obs_prev)).lon)
+        diff = (lon_now - lon_prev + 180) % 360 - 180
+        if diff < 0:
+            retro_list.append((p_name, p_sym))
 
+    moon_signs_loc = (
+        "Baranie", "Byku", "Bliźniętach", "Raku", "Lwie", "Pannie",
+        "Wadze", "Skorpionie", "Strzelcu", "Koziorożcu", "Wodniku", "Rybach"
+    )
+    moon_lon = math.degrees(ephem.Ecliptic(ephem.Moon(obs)).lon) % 360
+    moon_sign = nth(moon_signs_loc, int(moon_lon // 30), "Baranie")
+    moon_part = f"☽ w {moon_sign}"
 
-API POGODOWE, SMOG I ZORZA NOAA
+    sub_lines = []
+    if len(retro_list) == 1:
+        p_name, p_sym = nth(retro_list, 0)
+        sub_lines.append(f"{p_sym} {p_name} (R)")
+    elif len(retro_list) > 1:
+        syms = " ".join(f"{sym} {name}" for name, sym in retro_list)
+        sub_lines.append(f"{syms} (R)")
 
-
-==========================================
+    sub_lines.append(moon_part)
+    return sun_name, sun_sym, sub_lines
 
 def fetch_weather_data():
-url = (
-f"open-meteo.com{LAT}&longitude={LON}"
-"&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m"
-"&hourly=temperature_2m,surface_pressure,precipitation_probability,weather_code,cloud_cover"
-"&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max"
-f"&timezone={TIMEZONE}&forecast_days=7"
-)
-try:
-return requests.get(url, timeout=15).json()
-except Exception:
-return {}
+    url = (
+        f"https://open-meteo.com{LAT}&longitude={LON}"
+        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m"
+        "&hourly=temperature_2m,surface_pressure,precipitation_probability,weather_code,cloud_cover"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max"
+        f"&timezone={TIMEZONE}&forecast_days=7"
+    )
+    try:
+        return requests.get(url, timeout=15).json()
+    except Exception:
+        return {}
+
 def fetch_air_quality():
-url = f"open-meteo.com{LAT}&longitude={LON}&current=pm2_5&timezone={TIMEZONE}"
-try:
-r = requests.get(url, timeout=10).json()
-pm25 = round(r.get("current", {}).get("pm2_5", 12))
-if pm25 <= 10:
-return "Znakomita", pm25, 0
-elif pm25 <= 20:
-return "Dobra", pm25, 1
-elif pm25 <= 35:
-return "Umiarkowana", pm25, 2
-else:
-return "Zła", pm25, 3
-except Exception:
-return "Dobra", 12, 1
+    url = f"https://open-meteo.com{LAT}&longitude={LON}&current=pm2_5&timezone={TIMEZONE}"
+    try:
+        r = requests.get(url, timeout=10).json()
+        pm25 = round(r.get("current", {}).get("pm2_5", 12))
+        if pm25 <= 10:
+            return "Znakomita", pm25, 0
+        elif pm25 <= 20:
+            return "Dobra", pm25, 1
+        elif pm25 <= 35:
+            return "Umiarkowana", pm25, 2
+        else:
+            return "Zła", pm25, 3
+    except Exception:
+        return "Dobra", 12, 1
+
 def fetch_aurora_data():
-kp_val, prob_pct = 0.0, 0
-try:
-kp_res = requests.get("noaa.gov", timeout=10).json()
-last_row = nth(kp_res, -1, ())
-kp_val = float(nth(last_row, 1, 0.0))
-except Exception:
-pass
-try:
-ov_res = requests.get("noaa.gov", timeout=10).json()
-target_lon = int(round(LON)) % 360
-target_lat = int(round(LAT))
-for lon_pt, lat_pt, aurora_val in ov_res.get("coordinates", ()):
-if lon_pt == target_lon and lat_pt == target_lat:
-prob_pct = int(aurora_val)
-break
-except Exception:
-pass
-return kp_val, prob_pct
+    kp_val, prob_pct = 0.0, 0
+    try:
+        kp_res = requests.get("https://noaa.gov", timeout=10).json()
+        last_row = nth(kp_res, -1, ())
+        kp_val = float(nth(last_row, 1, 0.0))
+    except Exception:
+        pass
+    try:
+        ov_res = requests.get("https://noaa.gov", timeout=10).json()
+        target_lon = int(round(LON)) % 360
+        target_lat = int(round(LAT))
+        for lon_pt, lat_pt, aurora_val in ov_res.get("coordinates", ()):
+            if lon_pt == target_lon and lat_pt == target_lat:
+                prob_pct = int(aurora_val)
+                break
+    except Exception:
+        pass
+    return kp_val, prob_pct
+
 def get_tuya_sensors():
-return {
-"outdoor_temp": None,
-"outdoor_hum": None,
-"salon": DEFAULT_SALON,
-"sypialnia": DEFAULT_SYPIALNIA,
-"dziecko": DEFAULT_DZIECKO,
-}
----
+    return {
+        "outdoor_temp": None,
+        "outdoor_hum": None,
+        "salon": DEFAULT_SALON,
+        "sypialnia": DEFAULT_SYPIALNIA,
+        "dziecko": DEFAULT_DZIECKO,
+    }
 
-### PLIK: `weather_station.py` (Część 2 z 2 – tryb poziomy 800×600 px dla Kindle WP63GW)
-
-```python
-# ==========================================
-# KOMPLETNA ASTRONOMIA
-# ==========================================
 def get_astronomy_info(now, cloud_cover_night=30):
     now_utc = now.astimezone(datetime.timezone.utc)
     obs = ephem.Observer()
@@ -339,19 +318,16 @@ def get_astronomy_info(now, cloud_cover_night=30):
         extra_moon = ""
 
     events = []
-    # 1. Zorza polarna
     kp, prob = fetch_aurora_data()
     if kp >= 7.0 or prob >= 50:
         events.append((1, "aurora_high", f"SILNA ZORZA • Kp {kp:.1f}", f"Szansa: {prob}%", f"{prob}%"))
     elif kp >= 6.0 or prob >= 20:
         events.append((2, "aurora", f"Zorza polarna • Kp {kp:.1f}", f"Szansa: {prob}%", f"{prob}%"))
 
-    # 2. Zaćmienia
     if eclipse_entry is not None:
         ec_name, ec_time = eclipse_entry
         events.append((3, "eclipse", ec_name, f"Maksimum: {ec_time}", ec_time))
 
-    # 3. Roje meteorów
     now_naive = now.replace(tzinfo=None)
     for s in METEOR_SHOWERS:
         sm, sd = s.get("start")
@@ -364,7 +340,6 @@ def get_astronomy_info(now, cloud_cover_night=30):
             act_pct = min(100, int((zhr / 120) * 100))
             events.append((4, "meteor", f"Noc {s.get('name')} • do {zhr}/h", f"Aktywność: ~{rem_hours} godz.", f"{act_pct}%"))
 
-    # 4. Księżyc w gromadach i przy jasnych gwiazdach
     celestial_targets = (
         ("Księżyc w Żłóbku (M44)", "M44", "08:40:24", "19:59:00", 2.5),
         ("Księżyc w Plejadach (M45)", "M45", "03:47:00", "24:07:00", 2.5),
@@ -383,12 +358,10 @@ def get_astronomy_info(now, cloud_cover_night=30):
             events.append((5, "cluster", title_ds, "Widoczne przez lornetkę", short_ds))
             break
 
-    # 5. Obłoki srebrzyste
     if (now.month == 6) or (now.month == 7 and now.day <= 25):
         if cloud_cover_night < 60:
             events.append((6, "nlc", "Obłoki srebrzyste (NLC)", "Szansa: 22:30–02:30", "22:30"))
 
-    # 6. Koniunkcje Księżyca z planetami
     planets = (("Wenus", ephem.Venus()), ("Jowisz", ephem.Jupiter()), ("Mars", ephem.Mars()), ("Saturn", ephem.Saturn()))
     for p_name, p_obj in planets:
         p_obj.compute(obs)
@@ -407,9 +380,6 @@ def get_astronomy_info(now, cloud_cover_night=30):
         "events": events
     }
 
-# ==========================================
-# MODUŁ MZK GRUDZIĄDZ (ONLINE + KALENDARZ ŚWIĄT)
-# ==========================================
 def get_polish_mzk_day_type(dt):
     y, m, d = dt.year, dt.month, dt.day
     a = y % 19
@@ -435,79 +405,6 @@ def get_polish_mzk_day_type(dt):
     }
     fixed_holidays = {
         (1, 1), (1, 6), (5, 1), (5, 3), (8, 15),
-        (11, 1), (11, 11), (12, 24), (12, 25), (12, 26)
-    }
-    if (m, d) in fixed_holidays or dt.date() in movable_holidays or dt.weekday() == 6:
-        return "swieto", "Święto"
-    elif dt.weekday() == 5:
-        return "sobota", "Sobota"
-    return "roboczy", "Roboczy"
-
-def scrape_grudziadz_stop(url, now_hhmm, filter_line=None, limit=3):
-    if not url:
-        return None
-    try:
-        headers = {"User-Agent": "Mozilla/5.0"}
-        resp = requests.get(url, headers=headers, timeout=10)
-        soup = BeautifulSoup(resp.text, "html.parser")
-        departures = []
-        for row in soup.find_all("tr"):
-            cols = tuple(c.get_text(" ", strip=True) for c in row.find_all(("td", "th")))
-            if len(cols) >= 2:
-                line_num = nth(cols, 0, "").strip()
-                if filter_line and line_num != filter_line:
-                    continue
-                direction = nth(cols, 1, "Centrum").strip() if len(cols) > 2 else "Centrum"
-                rest_text = " ".join(cols)
-                times_found = re.findall(r"\b([0-2]\d:[0-5]\d)\b", rest_text)
-                for t_str in times_found:
-                    if t_str >= now_hhmm:
-                        departures.append((t_str, line_num, direction))
-        departures.sort(key=lambda x: nth(x, 0, ""))
-        return departures[:limit] if departures else []
-    except Exception:
-        return None
-
-def get_mzk_departures(now):
-    now_hhmm = now.strftime("%H:%M")
-    day_key, day_label = get_polish_mzk_day_type(now)
-
-    tram_live = scrape_grudziadz_stop(MZK_URLS.get("tramwaj_2"), now_hhmm, filter_line="2", limit=3)
-    if tram_live is not None:
-        tram_times = [t for t, _, _ in tram_live]
-    else:
-        fb_tram = FALLBACK_MZK.get("tramwaj_2", {}).get(day_key, ())
-        tram_times = [t for t in fb_tram if t >= now_hhmm][:3]
-
-    sn_live = scrape_grudziadz_stop(MZK_URLS.get("sniadeckich"), now_hhmm, limit=2)
-    if sn_live is not None:
-        sn_items = [(ln, t, dr[:9]) for t, ln, dr in sn_live]
-    else:
-        tmp = []
-        for item in FALLBACK_MZK.get("sniadeckich", ()):
-            for t in item.get(day_key, ()):
-                if t >= now_hhmm:
-                    tmp.append((t, item.get("linia"), item.get("kierunek")))
-        tmp.sort(key=lambda x: nth(x, 0, ""))
-        sn_items = [(ln, t, dr[:9]) for t, ln, dr in tmp[:2]]
-
-    ko_live = scrape_grudziadz_stop(MZK_URLS.get("korczaka"), now_hhmm, limit=2)
-    if ko_live is not None:
-        ko_items = [(ln, t, dr[:9]) for t, ln, dr in ko_live]
-    else:
-        tmp = []
-        for item in FALLBACK_MZK.get("korczaka", ()):
-            for t in item.get(day_key, ()):
-                if t >= now_hhmm:
-                    tmp.append((t, item.get("linia"), item.get("kierunek")))
-        tmp.sort(key=lambda x: nth(x, 0, ""))
-        ko_items = [(ln, t, dr[:9]) for t, ln, dr in tmp[:2]]
-
-    return day_label, tram_times, sn_items, ko_items
-
-# ==========================================
-# RYSOWANIE WEKTOROWE IKON
-# ==========================================
 def wind_deg_to_pl(deg):
     dirs = ("Pn", "Pn-Wsch", "Wsch", "Pd-Wsch", "Pd", "Pd-Zach", "Zach", "Pn-Zach")
     return nth(dirs, int((deg + 22.5) // 45) % 8, "Pn")
@@ -517,7 +414,7 @@ def wmo_to_pl(code):
         return "Słonecznie", "sun"
     elif code in (1, 2):
         return "Małe zachmurzenie", "partly"
-    elif code == 3:
+    elif code in (3,):
         return "Pochmurno", "cloud"
     elif code in (45, 48):
         return "Mgła", "cloud"
@@ -530,312 +427,431 @@ def wmo_to_pl(code):
     elif code in (95, 96, 99):
         return "Burza", "storm"
     return "Zachmurzenie", "cloud"
+
 def draw_weather_icon(draw, cx, cy, size, kind):
-r = size // 2
-if kind == "sun":
-draw.ellipse(box(cx - r//2, cy - r//2, cx + r//2, cy + r//2), fill="#CCCCCC", outline="#000000", width=3)
-for a in range(0, 360, 45):
-rad = math.radians(a)
-x1, y1 = cx + int(math.cos(rad) * (r * 0.65)), cy + int(math.sin(rad) * (r * 0.65))
-x2, y2 = cx + int(math.cos(rad) * (r * 0.95)), cy + int(math.sin(rad) * (r * 0.95))
-draw.line(box(x1, y1, x2, y2), fill="#000000", width=3)
-elif kind == "partly":
-draw.ellipse(box(cx + 2, cy - r//2 - 4, cx + r//2 + 8, cy + 4), fill="#BBBBBB", outline="#000000", width=2)
-draw.rounded_rectangle(box(cx - r + 4, cy - 4, cx + r - 6, cy + r//2 + 4), radius=12, fill="#E5E5E5", outline="#000000", width=3)
-elif kind in ("cloud", "rain", "snow", "storm"):
-draw.rounded_rectangle(box(cx - r + 4, cy - r//3, cx + r - 4, cy + r//3 + 4), radius=12, fill="#DDDDDD", outline="#000000", width=3)
-if kind == "rain":
-for dx in (-12, 0, 12):
-draw.line(box(cx + dx, cy + r//3 + 8, cx + dx - 4, cy + r//3 + 18), fill="#000000", width=2)
-elif kind == "snow":
-for dx in (-12, 0, 12):
-draw.ellipse(box(cx + dx - 2, cy + r//3 + 10, cx + dx + 2, cy + r//3 + 14), fill="#000000")
+    r = size // 2
+    if kind == "sun":
+        draw.ellipse(box(cx - r//2, cy - r//2, cx + r//2, cy + r//2), fill="#CCCCCC", outline="#000000", width=3)
+        for a in range(0, 360, 45):
+            rad = math.radians(a)
+            x1, y1 = cx + int(math.cos(rad) * (r * 0.65)), cy + int(math.sin(rad) * (r * 0.65))
+            x2, y2 = cx + int(math.cos(rad) * (r * 0.95)), cy + int(math.sin(rad) * (r * 0.95))
+            draw.line(box(x1, y1, x2, y2), fill="#000000", width=3)
+    elif kind == "partly":
+        draw.ellipse(box(cx + 2, cy - r//2 - 4, cx + r//2 + 8, cy + 4), fill="#BBBBBB", outline="#000000", width=2)
+        draw.rounded_rectangle(box(cx - r + 4, cy - 4, cx + r - 6, cy + r//2 + 4), radius=12, fill="#E5E5E5", outline="#000000", width=3)
+    elif kind in ("cloud", "rain", "snow", "storm"):
+        draw.rounded_rectangle(box(cx - r + 4, cy - r//3, cx + r - 4, cy + r//3 + 4), radius=12, fill="#DDDDDD", outline="#000000", width=3)
+        if kind == "rain":
+            for dx in (-12, 0, 12):
+                draw.line(box(cx + dx, cy + r//3 + 8, cx + dx - 4, cy + r//3 + 18), fill="#000000", width=2)
+        elif kind == "snow":
+            for dx in (-12, 0, 12):
+                draw.ellipse(box(cx + dx - 2, cy + r//3 + 10, cx + dx + 2, cy + r//3 + 14), fill="#000000")
+
 def draw_sun_horizon_icon(draw, cx, cy):
-draw.pieslice(box(cx - 10, cy - 6, cx + 10, cy + 14), start=180, end=360, fill="#111111")
-draw.line(box(cx - 16, cy + 4, cx + 16, cy + 4), fill="#000000", width=2)
-draw.line(box(cx - 10, cy + 8, cx + 10, cy + 8), fill="#000000", width=2)
-for a in (210, 240, 270, 300, 330):
-rad = math.radians(a)
-x1, y1 = cx + int(math.cos(rad) * 13), cy + 4 + int(math.sin(rad) * 13)
-x2, y2 = cx + int(math.cos(rad) * 18), cy + 4 + int(math.sin(rad) * 18)
-draw.line(box(x1, y1, x2, y2), fill="#000000", width=2)
+    draw.pieslice(box(cx - 10, cy - 6, cx + 10, cy + 14), start=180, end=360, fill="#111111")
+    draw.line(box(cx - 16, cy + 4, cx + 16, cy + 4), fill="#000000", width=2)
+    draw.line(box(cx - 10, cy + 8, cx + 10, cy + 8), fill="#000000", width=2)
+    for a in (210, 240, 270, 300, 330):
+        rad = math.radians(a)
+        x1, y1 = cx + int(math.cos(rad) * 13), cy + 4 + int(math.sin(rad) * 13)
+        x2, y2 = cx + int(math.cos(rad) * 18), cy + 4 + int(math.sin(rad) * 18)
+        draw.line(box(x1, y1, x2, y2), fill="#000000", width=2)
+
 def draw_clock_icon(draw, cx, cy):
-draw.ellipse(box(cx - 13, cy - 13, cx + 13, cy + 13), outline="#000000", width=2)
-draw.line(box(cx, cy, cx, cy - 8), fill="#000000", width=2)
-draw.line(box(cx, cy, cx + 6, cy + 3), fill="#000000", width=2)
+    draw.ellipse(box(cx - 13, cy - 13, cx + 13, cy + 13), outline="#000000", width=2)
+    draw.line(box(cx, cy, cx, cy - 8), fill="#000000", width=2)
+    draw.line(box(cx, cy, cx + 6, cy + 3), fill="#000000", width=2)
 def draw_room_icon(draw, x, y, room_type):
-if room_type == "salon":
-draw.rounded_rectangle(box(x + 2, y, x + 22, y + 10), radius=2, outline="#000000", width=2)
-draw.rectangle(box(x, y + 6, x + 4, y + 15), fill="#CCCCCC", outline="#000000", width=2)
-draw.rectangle(box(x + 20, y + 6, x + 24, y + 15), fill="#CCCCCC", outline="#000000", width=2)
-draw.rectangle(box(x + 4, y + 9, x + 20, y + 15), fill="#E5E5E5", outline="#000000", width=2)
-elif room_type == "sypialnia":
-draw.line(box(x + 1, y, x + 1, y + 16), fill="#000000", width=2)
-draw.line(box(x + 23, y + 6, x + 23, y + 16), fill="#000000", width=2)
-draw.rectangle(box(x + 1, y + 8, x + 23, y + 13), fill="#CCCCCC", outline="#000000", width=2)
-draw.rectangle(box(x + 3, y + 4, x + 10, y + 8), fill="#FFFFFF", outline="#000000", width=1)
-elif room_type == "dziecko":
-draw.ellipse(box(x + 1, y, x + 8, y + 7), fill="#CCCCCC", outline="#000000", width=2)
-draw.ellipse(box(x + 16, y, x + 23, y + 7), fill="#CCCCCC", outline="#000000", width=2)
-draw.ellipse(box(x + 3, y + 3, x + 21, y + 19), fill="#E5E5E5", outline="#000000", width=2)
-draw.ellipse(box(x + 8, y + 8, x + 10, y + 10), fill="#000000")
-draw.ellipse(box(x + 14, y + 8, x + 16, y + 10), fill="#000000")
-draw.ellipse(box(x + 10, y + 12, x + 14, y + 15), fill="#000000")
+    if room_type == "salon":
+        draw.rounded_rectangle(box(x + 2, y, x + 22, y + 10), radius=2, outline="#000000", width=2)
+        draw.rectangle(box(x, y + 6, x + 4, y + 15), fill="#CCCCCC", outline="#000000", width=2)
+        draw.rectangle(box(x + 20, y + 6, x + 24, y + 15), fill="#CCCCCC", outline="#000000", width=2)
+        draw.rectangle(box(x + 4, y + 9, x + 20, y + 15), fill="#E5E5E5", outline="#000000", width=2)
+    elif room_type == "sypialnia":
+        draw.line(box(x + 1, y, x + 1, y + 16), fill="#000000", width=2)
+        draw.line(box(x + 23, y + 6, x + 23, y + 16), fill="#000000", width=2)
+        draw.rectangle(box(x + 1, y + 8, x + 23, y + 13), fill="#CCCCCC", outline="#000000", width=2)
+        draw.rectangle(box(x + 3, y + 4, x + 10, y + 8), fill="#FFFFFF", outline="#000000", width=1)
+    elif room_type == "dziecko":
+        draw.ellipse(box(x + 1, y, x + 8, y + 7), fill="#CCCCCC", outline="#000000", width=2)
+        draw.ellipse(box(x + 16, y, x + 23, y + 7), fill="#CCCCCC", outline="#000000", width=2)
+        draw.ellipse(box(x + 3, y + 3, x + 21, y + 19), fill="#E5E5E5", outline="#000000", width=2)
+        draw.ellipse(box(x + 8, y + 8, x + 10, y + 10), fill="#000000")
+        draw.ellipse(box(x + 14, y + 8, x + 16, y + 10), fill="#000000")
+        draw.ellipse(box(x + 10, y + 12, x + 14, y + 15), fill="#000000")
+
 def draw_moon_vector(draw, cx, cy, r, illum, waxing):
-draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#666666", outline="#000000", width=3)
-if illum > 5:
-if illum >= 95:
-draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#E8E8E8", outline="#000000", width=3)
-elif waxing:
-draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=270, end=90, fill="#E8E8E8", outline="#000000", width=2)
-else:
-draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=90, end=270, fill="#E8E8E8", outline="#000000", width=2)
-draw.ellipse(box(cx - r//3, cy - r//4, cx - r//3 + 8, cy - r//4 + 8), outline="#444444", width=2)
-draw.ellipse(box(cx + r//5, cy + r//6, cx + r//5 + 10, cy + r//6 + 10), outline="#444444", width=2)
-draw.ellipse(box(cx - r//6, cy + r//3, cx - r//6 + 6, cy + r//3 + 6), outline="#444444", width=1)
+    draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#666666", outline="#000000", width=3)
+    if illum > 5:
+        if illum >= 95:
+            draw.ellipse(box(cx - r, cy - r, cx + r, cy + r), fill="#E8E8E8", outline="#000000", width=3)
+        elif waxing:
+            draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=270, end=90, fill="#E8E8E8", outline="#000000", width=2)
+        else:
+            draw.pieslice(box(cx - r, cy - r, cx + r, cy + r), start=90, end=270, fill="#E8E8E8", outline="#000000", width=2)
+    draw.ellipse(box(cx - r//3, cy - r//4, cx - r//3 + 8, cy - r//4 + 8), outline="#444444", width=2)
+    draw.ellipse(box(cx + r//5, cy + r//6, cx + r//5 + 10, cy + r//6 + 10), outline="#444444", width=2)
+    draw.ellipse(box(cx - r//6, cy + r//3, cx - r//6 + 6, cy + r//3 + 6), outline="#444444", width=1)
+
 def draw_astro_event_icon(draw, cx, cy, ev_type, invert=False):
-fg = "#FFFFFF" if invert else "#000000"
-if ev_type == "meteor":
-draw.ellipse(box(cx - 12, cy + 4, cx - 2, cy + 14), fill="#CCCCCC" if not invert else "#FFFFFF", outline=fg, width=2)
-draw.line(box(cx - 2, cy + 4, cx + 14, cy - 12), fill=fg, width=3)
-draw.line(box(cx - 6, cy + 1, cx + 8, cy - 13), fill=fg, width=2)
-draw.line(box(cx + 1, cy + 8, cx + 15, cy - 6), fill=fg, width=2)
-elif ev_type in ("aurora", "aurora_high"):
-for dy in (-6, 0, 6):
-draw.arc(box(cx - 16, cy - 8 + dy, cx + 16, cy + 12 + dy), start=190, end=350, fill=fg, width=2)
-elif ev_type == "cluster":
-for dx, dy in ((-6, -5), (4, -6), (0, 0), (-7, 5), (6, 4)):
-draw.ellipse(box(cx + dx - 2, cy + dy - 2, cx + dx + 2, cy + dy + 2), fill=fg)
-elif ev_type == "eclipse":
-draw.ellipse(box(cx - 10, cy - 10, cx + 10, cy + 10), fill="#111111", outline=fg, width=2)
-else:
-draw.ellipse(box(cx - 8, cy - 8, cx + 4, cy + 4), fill="#CCCCCC", outline=fg, width=2)
-draw.ellipse(box(cx + 4, cy - 2, cx + 10, cy + 4), fill=fg)
+    fg = "#FFFFFF" if invert else "#000000"
+    if ev_type == "meteor":
+        draw.ellipse(box(cx - 12, cy + 4, cx - 2, cy + 14), fill="#CCCCCC" if not invert else "#FFFFFF", outline=fg, width=2)
+        draw.line(box(cx - 2, cy + 4, cx + 14, cy - 12), fill=fg, width=3)
+        draw.line(box(cx - 6, cy + 1, cx + 8, cy - 13), fill=fg, width=2)
+        draw.line(box(cx + 1, cy + 8, cx + 15, cy - 6), fill=fg, width=2)
+    elif ev_type in ("aurora", "aurora_high"):
+        for dy in (-6, 0, 6):
+            draw.arc(box(cx - 16, cy - 8 + dy, cx + 16, cy + 12 + dy), start=190, end=350, fill=fg, width=2)
+    elif ev_type == "cluster":
+        for dx, dy in ((-6, -5), (4, -6), (0, 0), (-7, 5), (6, 4)):
+            draw.ellipse(box(cx + dx - 2, cy + dy - 2, cx + dx + 2, cy + dy + 2), fill=fg)
+    elif ev_type == "eclipse":
+        draw.ellipse(box(cx - 10, cy - 10, cx + 10, cy + 10), fill="#111111", outline=fg, width=2)
+    else:
+        draw.ellipse(box(cx - 8, cy - 8, cx + 4, cy + 4), fill="#CCCCCC", outline=fg, width=2)
+        draw.ellipse(box(cx + 4, cy - 2, cx + 10, cy + 4), fill=fg)
+
 def draw_transit_icon(draw, x, y, kind):
-if kind == "tram":
-draw.line(box(x + 4, y, x + 10, y - 3), fill="#000000", width=2)
-draw.line(box(x + 10, y - 3, x + 6, y - 6), fill="#000000", width=2)
-draw.rounded_rectangle(box(x, y, x + 14, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
-draw.rectangle(box(x + 2, y + 2, x + 12, y + 7), fill="#CCCCCC")
-draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
-draw.ellipse(box(x + 9, y + 12, x + 12, y + 15), fill="#000000")
-else:
-draw.rounded_rectangle(box(x, y + 1, x + 15, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
-draw.rectangle(box(x + 2, y + 3, x + 13, y + 8), fill="#CCCCCC")
-draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
-draw.ellipse(box(x + 10, y + 12, x + 13, y + 15), fill="#000000")
-
-==========================================
-
-
-GENEROWANIE FINALNEJ PLANSZY POZIOMEJ (800 x 600 px)
-
-
-==========================================
-
+    if kind == "tram":
+        draw.line(box(x + 4, y, x + 10, y - 3), fill="#000000", width=2)
+        draw.line(box(x + 10, y - 3, x + 6, y - 6), fill="#000000", width=2)
+        draw.rounded_rectangle(box(x, y, x + 14, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
+        draw.rectangle(box(x + 2, y + 2, x + 12, y + 7), fill="#CCCCCC")
+        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
+        draw.ellipse(box(x + 9, y + 12, x + 12, y + 15), fill="#000000")
+    else:
+        draw.rounded_rectangle(box(x, y + 1, x + 15, y + 13), radius=2, fill="#FFFFFF", outline="#000000", width=2)
+        draw.rectangle(box(x + 2, y + 3, x + 13, y + 8), fill="#CCCCCC")
+        draw.ellipse(box(x + 2, y + 12, x + 5, y + 15), fill="#000000")
+        draw.ellipse(box(x + 10, y + 12, x + 13, y + 15), fill="#000000")
 def generate_dashboard():
-now = datetime.datetime.now(ZoneInfo(TIMEZONE))
-weather = fetch_weather_data()
-aq_label, pm25, aq_level = fetch_air_quality()
-tuya = get_tuya_sensors()
-W, H = 800, 600
-img = Image.new("L", (W, H), "#F2F2F2")
-draw = ImageDraw.Draw(img)
-f_top = ImageFont.truetype(FONT_BOLD, 13)
-f_top_reg = ImageFont.truetype(FONT_REG, 12)
-f_bat = ImageFont.truetype(FONT_BOLD, 11)
-f_huge = ImageFont.truetype(FONT_BOLD, 92)
-f_desc = ImageFont.truetype(FONT_BOLD, 21)
-f_mid = ImageFont.truetype(FONT_BOLD, 14)
-f_mid_reg = ImageFont.truetype(FONT_REG, 14)
-f_sun_b = ImageFont.truetype(FONT_BOLD, 16)
-f_small = ImageFont.truetype(FONT_REG, 12)
-f_small_b = ImageFont.truetype(FONT_BOLD, 12)
-f_tiny_b = ImageFont.truetype(FONT_BOLD, 11)
-f_day_b = ImageFont.truetype(FONT_BOLD, 16)
-f_day_r = ImageFont.truetype(FONT_REG, 15)
-# 1. GÓRNY CZARNY PASEK (Z KASKADOWYM DOPASOWANIEM SZEROKOŚCI)
-draw.rectangle(box(0, 0, W, 32), fill="#111111")
-draw.text((10, 8), CITY_NAME, font=f_top, fill="#FFFFFF")
-dni_tyg = ("Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela")
-dni_tyg_skrot = ("Pon.", "Wt.", "Śr.", "Czw.", "Pt.", "Sob.", "Niedz.")
-miesiace = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
-"lipca", "sierpnia", "września", "października", "listopada", "grudnia")
-miesiace_skrot = ("", "sty.", "lut.", "mar.", "kwi.", "maj", "cze.",
-"lip.", "sie.", "wrz.", "paź.", "lis.", "gru.")
-imieniny_str = ""
-if HAS_IMIENINY:
-raw_im = imieniny_dnia(now.month, now.day)
-if isinstance(raw_im, str):
-imieniny_str = raw_im
-elif raw_im:
-imieniny_str = ", ".join(list(raw_im)[:2])
-special_str = SPECIAL_DAYS.get((now.month, now.day), "")
-full_day = nth(dni_tyg, now.weekday())
-short_day = nth(dni_tyg_skrot, now.weekday())
-full_month = nth(miesiace, now.month)
-short_month = nth(miesiace_skrot, now.month)
-short_sp = (
-special_str.replace("Międzynarodowy ", "Międzynar. ")
-.replace("Światowy ", "Świat. ")
-.replace("Europejski ", "Europ. ")
-.replace("Pierwszy Dzień ", "1. Dzień ")
-.replace("Dzień ", "D. ")
-) if special_str else ""
-variants = (
-(full_day, full_month, special_str),
-(full_day, full_month, short_sp),
-(full_day, short_month, short_sp),
-(short_day, short_month, short_sp),
-)
-MAX_TOP_W = 540
-top_info = ""
-for d_txt, m_txt, sp_txt in variants:
-top_info = f"{d_txt}, {now.day} {m_txt} {now.year} • Akt. {now.strftime('%H:%M')}"
-if imieniny_str:
-top_info += f" • Im. {imieniny_str}"
-if sp_txt:
-top_info += f" • {sp_txt}"
-if draw.textlength(top_info, font=f_top_reg) <= MAX_TOP_W:
-break
-while draw.textlength(top_info, font=f_top_reg) > MAX_TOP_W and len(top_info) > 10:
-top_info = top_info[:-4] + "..."
-draw.text((195, 9), top_info, font=f_top_reg, fill="#EEEEEE")
-bat_pct = int(os.getenv("KINDLE_BAT", "84"))
-bx, by, bw, bh = 746, 7, 40, 18
-draw.rectangle(box(bx, by, bx + bw, by + bh), outline="#FFFFFF", width=2)
-draw.rectangle(box(bx + bw, by + 5, bx + bw + 3, by + bh - 5), fill="#FFFFFF")
-fill_w = max(2, int((bat_pct / 100.0) * (bw - 4)))
-draw.rectangle(box(bx + 2, by + 2, bx + 2 + fill_w, by + bh - 2), fill="#FFFFFF")
-bat_txt_color = "#000000" if bat_pct >= 45 else "#FFFFFF"
-draw.text((bx + bw // 2, by + bh // 2), f"{bat_pct}%", font=f_bat, fill=bat_txt_color, anchor="mm")
-# 2. AKTUALNA POGODA (LEWA GÓRA)
-curr = weather.get("current", {})
-temp_now = tuya.get("outdoor_temp") if tuya.get("outdoor_temp") is not None else round(curr.get("temperature_2m", 0))
-hum_now = tuya.get("outdoor_hum") if tuya.get("outdoor_hum") is not None else round(curr.get("relative_humidity_2m", 50))
-feels_like = round(curr.get("apparent_temperature", temp_now))
-wind_spd = round(curr.get("wind_speed_10m", 0))
-wind_dir = wind_deg_to_pl(curr.get("wind_direction_10m", 0))
-pressure = round(curr.get("surface_pressure", 1013))
-desc_pl, icon_kind = wmo_to_pl(curr.get("weather_code", 3))
-draw.text((22, 38), f"{temp_now}°C", font=f_huge, fill="#000000")
-draw_weather_icon(draw, 325, 88, 90, icon_kind)
-draw.text((35, 144), desc_pl, font=f_desc, fill="#111111")
-# 3. PROGNOZA GODZINOWA Z KRZYWĄ (PRAWA GÓRA)
-draw.rounded_rectangle(box(435, 42, 785, 190), radius=12, fill="#E4E4E4")
-hourly = weather.get("hourly", {})
-h_temp_arr = hourly.get("temperature_2m", ())
-h_time_arr = hourly.get("time", ())
-h_code_arr = hourly.get("weather_code", ())
-curr_hour_idx = now.hour
-pts = []
-h_temps = tuple(round(nth(h_temp_arr, curr_hour_idx + i, temp_now)) for i in range(1, 6))
-t_min_h, t_max_h = min(h_temps), max(h_temps)
-span_h = max(1, t_max_h - t_min_h)
-for i in range(5):
-hx = 468 + i * 70
-ht = nth(h_temps, i, temp_now)
-hy = 88 - int(((ht - t_min_h) / span_h) * 20)
-pts.append((hx, hy))
-draw.text((hx - 12, hy - 22), f"{ht}°C", font=f_small_b, fill="#000000")
-h_label = str(nth(h_time_arr, curr_hour_idx + i + 1, "12:00"))[-5:]
-draw.text((hx - 16, 120), h_label, font=f_small_b, fill="#222222")
-_, h_kind = wmo_to_pl(nth(h_code_arr, curr_hour_idx + i + 1, 3))
-draw_weather_icon(draw, hx, 160, 38, h_kind)
-first_pt = nth(pts, 0, (468, 88))
-last_pt = nth(pts, -1, (748, 88))
-poly_pts = tuple(((nth(first_pt, 0), 106),)) + tuple(pts) + tuple(((nth(last_pt, 0), 106),))
-draw.polygon(poly_pts, fill="#CCCCCC")
-draw.line(tuple(pts), fill="#111111", width=3)
-for px, py in pts:
-draw.ellipse(box(px - 4, py - 4, px + 4, py + 4), fill="#000000")
-# 4. ŚRODKOWY BLOK SZCZEGÓŁÓW + GRAFICZNY PASEK SŁOŃCA
-daily = weather.get("daily", {})
-precip_prob = nth(daily.get("precipitation_probability_max", ()), 0, 0)
-precip_sum = nth(daily.get("precipitation_sum", ()), 0, 0.0)
-precip_type = "Brak opadów" if precip_sum == 0 else ("Śnieg" if temp_now <= 0 else "Przelotny deszcz")
-p_arr = hourly.get("surface_pressure", ())
-p_prev = nth(p_arr, max(0, curr_hour_idx - 3), pressure)
-p_arrow = "↗" if pressure > p_prev + 1 else ("↘" if pressure < p_prev - 1 else "→")
-draw.text((20, 178), f"Opady: {precip_type} • Prawdopodobieństwo: {precip_prob}% • Ilość: {precip_sum} mm", font=f_mid_reg, fill="#111111")
-draw.text((20, 202), f"Odczuwalna: {feels_like}°C • Wiatr: {wind_spd} km/h ({wind_dir}) • Ciśnienie: {pressure} hPa {p_arrow}", font=f_mid_reg, fill="#111111")
-leaf_fills = ("#FFFFFF", "#CCCCCC", "#777777", "#111111")
-draw.ellipse(box(20, 228, 36, 240), fill=nth(leaf_fills, aq_level, "#CCCCCC"), outline="#000000", width=2)
-draw.line(box(18, 241, 34, 229), fill="#000000", width=2)
-draw.text((43, 226), f"Jakość powietrza: {aq_label} (PM2.5: {pm25} µg/m³) • Wilgotność: {hum_now}%", font=f_mid_reg, fill="#111111")
-try:
-sr_raw = nth(daily.get("sunrise", ()), 0) or "07:00"
-ss_raw = nth(daily.get("sunset", ()), 0) or "16:00"
-sr_str = str(sr_raw)[-5:]
-ss_str = str(ss_raw)[-5:]
-sr_dt = datetime.datetime.strptime(sr_str, "%H:%M")
-ss_dt = datetime.datetime.strptime(ss_str, "%H:%M")
-dur = ss_dt - sr_dt
-dur_txt = f"{dur.seconds // 3600} godz. {(dur.seconds % 3600) // 60} min."
-except Exception:
-sr_str, ss_str, dur_txt = "07:00", "16:00", "9 godz. 0 min."
-draw.line(box(16, 252, 488, 252), fill="#444444", width=1)
-draw.line(box(16, 298, 488, 298), fill="#444444", width=1)
-draw.line(box(156, 252, 156, 298), fill="#444444", width=1)
-draw.line(box(296, 252, 296, 298), fill="#444444", width=1)
-draw_sun_horizon_icon(draw, 42, 274)
-draw.text((68, 257), "Wschód", font=f_small, fill="#222222")
-draw.text((68, 274), sr_str, font=f_sun_b, fill="#000000")
-draw_sun_horizon_icon(draw, 182, 274)
-draw.text((208, 257), "Zachód", font=f_small, fill="#222222")
-draw.text((208, 274), ss_str, font=f_sun_b, fill="#000000")
-draw_clock_icon(draw, 322, 275)
-draw.text((344, 257), "Dzień trwa:", font=f_small, fill="#222222")
-draw.text((344, 274), dur_txt, font=f_sun_b, fill="#000000")
-# 5. SEKCJA ASTRONOMICZNA (PRAWY ŚRODEK)
-clouds_arr = hourly.get("cloud_cover", ())
-night_clouds = nth(clouds_arr, min(len(clouds_arr) - 1, 22), 30) if clouds_arr else 30
-astro = get_astronomy_info(now, night_clouds)
-events = astro.get("events", ())
-if not events:
-draw_moon_vector(draw, 540, 285, 32, astro.get("illum", 50), astro.get("waxing", True))
-draw.text((588, 268), astro.get("phase_name", ""), font=f_mid, fill="#000000")
-if astro.get("extra_moon"):
-draw.text((588, 290), astro.get("extra_moon"), font=f_small, fill="#333333")
-else:
-draw_moon_vector(draw, 535, 228, 24, astro.get("illum", 50), astro.get("waxing", True))
-draw.text((572, 212), astro.get("phase_name", ""), font=f_mid, fill="#000000")
-if astro.get("extra_moon"):
-draw.text((572, 232), astro.get("extra_moon"), font=f_small, fill="#333333")
-main_ev = nth(events, 0)
-_, ev_type, ev_title, ev_sub, _ = main_ev
-is_high_aurora = (ev_type == "aurora_high")
-if is_high_aurora:
-draw.rounded_rectangle(box(502, 263, 785, 315), radius=8, fill="#111111")
-draw_astro_event_icon(draw, 524, 289, ev_type, invert=True)
-draw.text((550, 270), ev_title, font=f_small_b, fill="#FFFFFF")
-draw.text((550, 290), ev_sub, font=f_mid, fill="#FFFFFF")
-else:
-draw_astro_event_icon(draw, 530, 288, ev_type, invert=False)
-draw.text((560, 270), ev_title, font=f_small_b, fill="#000000")
-draw.text((560, 290), ev_sub, font=f_small, fill="#222222")
-if len(events) > 1:
-sub_x = 505
-for sub_ev in events[1:4]:
-_, s_type, _, _, s_mini = sub_ev
-draw_astro_event_icon(draw, sub_x + 10, 336, s_type, invert=False)
-draw.text((sub_x + 28, 329), s_mini, font=f_small_b, fill="#111111")
-sub_x += 92
-# 6. PROGNOZA 7-DNIOWA
-dni_krotkie = ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")
-col_w = 64
-start_x = 16
-d_tmax_arr = daily.get("temperature_2m_max", ())
-d_tmin_arr = daily.get("temperature_2m_min", ())
-d_code_arr = daily.get("weather_code", ())
-for d in range(7):
-dt_d = now + datetime.timedelta(days=d)
-wd = dt_d.weekday()
-cx = start_x + d * col_w
-if wd == 5:
-draw.rounded_rectangle(box(cx, 310, cx + col_w - 4, 544), radius=8, fill="#D0D0D0")
-elif wd == 6:
-draw.rounded_rectangle(box(cx, 310, cx + col_w - 4, 544), radius=8, fill="#DFDFDF")
-else:
-if d < 6:
-draw.line(box(cx + col_w - 2, 318, cx + col_w - 2, 536), fill="#CCCCCC", width=1)
+    now = datetime.datetime.now(ZoneInfo(TIMEZONE))
+    weather = fetch_weather_data()
+    aq_label, pm25, aq_level = fetch_air_quality()
+    tuya = get_tuya_sensors()
+
+    W, H = 800, 600
+    img = Image.new("L", (W, H), "#F2F2F2")
+    draw = ImageDraw.Draw(img)
+
+    f_top = ImageFont.truetype(FONT_BOLD, 13)
+    f_top_reg = ImageFont.truetype(FONT_REG, 12)
+    f_bat = ImageFont.truetype(FONT_BOLD, 11)
+    f_huge = ImageFont.truetype(FONT_BOLD, 92)
+    f_desc = ImageFont.truetype(FONT_BOLD, 21)
+    f_mid = ImageFont.truetype(FONT_BOLD, 14)
+    f_mid_reg = ImageFont.truetype(FONT_REG, 14)
+    f_sun_b = ImageFont.truetype(FONT_BOLD, 16)
+    f_small = ImageFont.truetype(FONT_REG, 12)
+    f_small_b = ImageFont.truetype(FONT_BOLD, 12)
+    f_tiny_b = ImageFont.truetype(FONT_BOLD, 11)
+    f_day_b = ImageFont.truetype(FONT_BOLD, 16)
+    f_day_r = ImageFont.truetype(FONT_REG, 15)
+
+    draw.rectangle(box(0, 0, W, 32), fill="#111111")
+    draw.text((10, 8), CITY_NAME, font=f_top, fill="#FFFFFF")
+
+    dni_tyg = ("Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela")
+    dni_tyg_skrot = ("Pon.", "Wt.", "Śr.", "Czw.", "Pt.", "Sob.", "Niedz.")
+    miesiace = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca",
+                "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
+    miesiace_skrot = ("", "sty.", "lut.", "mar.", "kwi.", "maj", "cze.",
+                      "lip.", "sie.", "wrz.", "paź.", "lis.", "gru.")
+
+    imieniny_str = ""
+    if HAS_IMIENINY:
+        raw_im = imieniny_dnia(now.month, now.day)
+        if isinstance(raw_im, str):
+            imieniny_str = raw_im
+        elif raw_im:
+            imieniny_str = ", ".join(list(raw_im)[:2])
+
+    special_str = SPECIAL_DAYS.get((now.month, now.day), "")
+    full_day = nth(dni_tyg, now.weekday())
+    short_day = nth(dni_tyg_skrot, now.weekday())
+    full_month = nth(miesiace, now.month)
+    short_month = nth(miesiace_skrot, now.month)
+    short_sp = (
+        special_str.replace("Międzynarodowy ", "Międzynar. ")
+        .replace("Światowy ", "Świat. ")
+        .replace("Europejski ", "Europ. ")
+        .replace("Pierwszy Dzień ", "1. Dzień ")
+        .replace("Dzień ", "D. ")
+    ) if special_str else ""
+
+    variants = (
+        (full_day, full_month, special_str),
+        (full_day, full_month, short_sp),
+        (full_day, short_month, short_sp),
+        (short_day, short_month, short_sp),
+    )
+
+    MAX_TOP_W = 540
+    top_info = ""
+    for d_txt, m_txt, sp_txt in variants:
+        top_info = f"{d_txt}, {now.day} {m_txt} {now.year} • Akt. {now.strftime('%H:%M')}"
+        if imieniny_str:
+            top_info += f" • Im. {imieniny_str}"
+        if sp_txt:
+            top_info += f" • {sp_txt}"
+        if draw.textlength(top_info, font=f_top_reg) <= MAX_TOP_W:
+            break
+
+    while draw.textlength(top_info, font=f_top_reg) > MAX_TOP_W and len(top_info) > 10:
+        top_info = top_info[:-4] + "..."
+
+    draw.text((195, 9), top_info, font=f_top_reg, fill="#EEEEEE")
+
+    bat_pct = int(os.getenv("KINDLE_BAT", "84"))
+    bx, by, bw, bh = 746, 7, 40, 18
+    draw.rectangle(box(bx, by, bx + bw, by + bh), outline="#FFFFFF", width=2)
+    draw.rectangle(box(bx + bw, by + 5, bx + bw + 3, by + bh - 5), fill="#FFFFFF")
+    fill_w = max(2, int((bat_pct / 100.0) * (bw - 4)))
+    draw.rectangle(box(bx + 2, by + 2, bx + 2 + fill_w, by + bh - 2), fill="#FFFFFF")
+    bat_txt_color = "#000000" if bat_pct >= 45 else "#FFFFFF"
+    draw.text((bx + bw // 2, by + bh // 2), f"{bat_pct}%", font=f_bat, fill=bat_txt_color, anchor="mm")
+
+    curr = weather.get("current", {})
+    temp_now = tuya.get("outdoor_temp") if tuya.get("outdoor_temp") is not None else round(curr.get("temperature_2m", 0))
+    hum_now = tuya.get("outdoor_hum") if tuya.get("outdoor_hum") is not None else round(curr.get("relative_humidity_2m", 50))
+    feels_like = round(curr.get("apparent_temperature", temp_now))
+    wind_spd = round(curr.get("wind_speed_10m", 0))
+    wind_dir = wind_deg_to_pl(curr.get("wind_direction_10m", 0))
+    pressure = round(curr.get("surface_pressure", 1013))
+    desc_pl, icon_kind = wmo_to_pl(curr.get("weather_code", 3))
+
+    draw.text((22, 38), f"{temp_now}°C", font=f_huge, fill="#000000")
+    draw_weather_icon(draw, 325, 88, 90, icon_kind)
+    draw.text((35, 144), desc_pl, font=f_desc, fill="#111111")
+
+    draw.rounded_rectangle(box(435, 42, 785, 190), radius=12, fill="#E4E4E4")
+    hourly = weather.get("hourly", {})
+    h_temp_arr = hourly.get("temperature_2m", ())
+    h_time_arr = hourly.get("time", ())
+    h_code_arr = hourly.get("weather_code", ())
+    curr_hour_idx = now.hour
+
+    pts = []
+    h_temps = tuple(round(nth(h_temp_arr, curr_hour_idx + i, temp_now)) for i in range(1, 6))
+    t_min_h, t_max_h = min(h_temps), max(h_temps)
+    span_h = max(1, t_max_h - t_min_h)
+    for i in range(5):
+        hx = 468 + i * 70
+        ht = nth(h_temps, i, temp_now)
+        hy = 88 - int(((ht - t_min_h) / span_h) * 20)
+        pts.append((hx, hy))
+        draw.text((hx - 12, hy - 22), f"{ht}°C", font=f_small_b, fill="#000000")
+        h_label = str(nth(h_time_arr, curr_hour_idx + i + 1, "12:00"))[-5:]
+        draw.text((hx - 16, 120), h_label, font=f_small_b, fill="#222222")
+        _, h_kind = wmo_to_pl(nth(h_code_arr, curr_hour_idx + i + 1, 3))
+        draw_weather_icon(draw, hx, 160, 38, h_kind)
+
+    first_pt = nth(pts, 0, (468, 88))
+    last_pt = nth(pts, -1, (748, 88))
+    poly_pts = tuple(((nth(first_pt, 0), 106),)) + tuple(pts) + tuple(((nth(last_pt, 0), 106),))
+    draw.polygon(poly_pts, fill="#CCCCCC")
+    draw.line(tuple(pts), fill="#111111", width=3)
+    for px, py in pts:
+        draw.ellipse(box(px - 4, py - 4, px + 4, py + 4), fill="#000000")
+
+    daily = weather.get("daily", {})
+    precip_prob = nth(daily.get("precipitation_probability_max", ()), 0, 0)
+    precip_sum = nth(daily.get("precipitation_sum", ()), 0, 0.0)
+    precip_type = "Brak opadów" if precip_sum == 0 else ("Śnieg" if temp_now <= 0 else "Przelotny deszcz")
+
+    p_arr = hourly.get("surface_pressure", ())
+    p_prev = nth(p_arr, max(0, curr_hour_idx - 3), pressure)
+    p_arrow = "↗" if pressure > p_prev + 1 else ("↘" if pressure < p_prev - 1 else "→")
+
+    draw.text((20, 178), f"Opady: {precip_type} • Prawdopodobieństwo: {precip_prob}% • Ilość: {precip_sum} mm", font=f_mid_reg, fill="#111111")
+    draw.text((20, 202), f"Odczuwalna: {feels_like}°C • Wiatr: {wind_spd} km/h ({wind_dir}) • Ciśnienie: {pressure} hPa {p_arrow}", font=f_mid_reg, fill="#111111")
+
+    leaf_fills = ("#FFFFFF", "#CCCCCC", "#777777", "#111111")
+    draw.ellipse(box(20, 228, 36, 240), fill=nth(leaf_fills, aq_level, "#CCCCCC"), outline="#000000", width=2)
+    draw.line(box(18, 241, 34, 229), fill="#000000", width=2)
+    draw.text((43, 226), f"Jakość powietrza: {aq_label} (PM2.5: {pm25} µg/m³) • Wilgotność: {hum_now}%", font=f_mid_reg, fill="#111111")
+
+    try:
+        sr_raw = nth(daily.get("sunrise", ()), 0) or "07:00"
+        ss_raw = nth(daily.get("sunset", ()), 0) or "16:00"
+        sr_str = str(sr_raw)[-5:]
+        ss_str = str(ss_raw)[-5:]
+        sr_dt = datetime.datetime.strptime(sr_str, "%H:%M")
+        ss_dt = datetime.datetime.strptime(ss_str, "%H:%M")
+        dur = ss_dt - sr_dt
+        dur_txt = f"{dur.seconds // 3600} godz. {(dur.seconds % 3600) // 60} min."
+    except Exception:
+        sr_str, ss_str, dur_txt = "07:00", "16:00", "9 godz. 0 min."
+
+    draw.line(box(16, 252, 488, 252), fill="#444444", width=1)
+    draw.line(box(16, 298, 488, 298), fill="#444444", width=1)
+    draw.line(box(156, 252, 156, 298), fill="#444444", width=1)
+    draw.line(box(296, 252, 296, 298), fill="#444444", width=1)
+
+    draw_sun_horizon_icon(draw, 42, 274)
+    draw.text((68, 257), "Wschód", font=f_small, fill="#222222")
+    draw.text((68, 274), sr_str, font=f_sun_b, fill="#000000")
+
+    draw_sun_horizon_icon(draw, 182, 274)
+    draw.text((208, 257), "Zachód", font=f_small, fill="#222222")
+    draw.text((208, 274), ss_str, font=f_sun_b, fill="#000000")
+
+    draw_clock_icon(draw, 322, 275)
+    draw.text((344, 257), "Dzień trwa:", font=f_small, fill="#222222")
+    draw.text((344, 274), dur_txt, font=f_sun_b, fill="#000000")
+    clouds_arr = hourly.get("cloud_cover", ())
+    night_clouds = nth(clouds_arr, min(len(clouds_arr) - 1, 22), 30) if clouds_arr else 30
+    astro = get_astronomy_info(now, night_clouds)
+    events = astro.get("events", ())
+
+    if not events:
+        draw_moon_vector(draw, 540, 285, 32, astro.get("illum", 50), astro.get("waxing", True))
+        draw.text((588, 268), astro.get("phase_name", ""), font=f_mid, fill="#000000")
+        if astro.get("extra_moon"):
+            draw.text((588, 290), astro.get("extra_moon"), font=f_small, fill="#333333")
+    else:
+        draw_moon_vector(draw, 535, 228, 24, astro.get("illum", 50), astro.get("waxing", True))
+        draw.text((572, 212), astro.get("phase_name", ""), font=f_mid, fill="#000000")
+        if astro.get("extra_moon"):
+            draw.text((572, 232), astro.get("extra_moon"), font=f_small, fill="#333333")
+
+        main_ev = nth(events, 0)
+        _, ev_type, ev_title, ev_sub, _ = main_ev
+        is_high_aurora = (ev_type == "aurora_high")
+        if is_high_aurora:
+            draw.rounded_rectangle(box(502, 263, 785, 315), radius=8, fill="#111111")
+            draw_astro_event_icon(draw, 524, 289, ev_type, invert=True)
+            draw.text((550, 270), ev_title, font=f_small_b, fill="#FFFFFF")
+            draw.text((550, 290), ev_sub, font=f_mid, fill="#FFFFFF")
+        else:
+            draw_astro_event_icon(draw, 530, 288, ev_type, invert=False)
+            draw.text((560, 270), ev_title, font=f_small_b, fill="#000000")
+            draw.text((560, 290), ev_sub, font=f_small, fill="#222222")
+
+        if len(events) > 1:
+            sub_x = 505
+            for sub_ev in events[1:4]:
+                _, s_type, _, _, s_mini = sub_ev
+                draw_astro_event_icon(draw, sub_x + 10, 336, s_type, invert=False)
+                draw.text((sub_x + 28, 329), s_mini, font=f_small_b, fill="#111111")
+                sub_x += 92
+
+    dni_krotkie = ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")
+    col_w = 64
+    start_x = 16
+    d_tmax_arr = daily.get("temperature_2m_max", ())
+    d_tmin_arr = daily.get("temperature_2m_min", ())
+    d_code_arr = daily.get("weather_code", ())
+
+    for d in range(7):
+        dt_d = now + datetime.timedelta(days=d)
+        wd = dt_d.weekday()
+        cx = start_x + d * col_w
+        if wd == 5:
+            draw.rounded_rectangle(box(cx, 310, cx + col_w - 4, 544), radius=8, fill="#D0D0D0")
+        elif wd == 6:
+            draw.rounded_rectangle(box(cx, 310, cx + col_w - 4, 544), radius=8, fill="#DFDFDF")
+        else:
+            if d < 6:
+                draw.line(box(cx + col_w - 2, 318, cx + col_w - 2, 536), fill="#CCCCCC", width=1)
+
+        draw.text((cx + 12, 318), nth(dni_krotkie, wd, "PON"), font=f_day_b, fill="#000000")
+        tmax = round(nth(d_tmax_arr, d, 0))
+        tmin = round(nth(d_tmin_arr, d, 0))
+        draw.text((cx + 6, 348), f"{tmax}°", font=f_day_b, fill="#000000")
+        draw.text((cx + 34, 349), f"/{tmin}°", font=f_day_r, fill="#555555")
+
+        d_desc, d_kind = wmo_to_pl(nth(d_code_arr, d, 3))
+        draw_weather_icon(draw, cx + 30, 412, 42, d_kind)
+        words = d_desc.split(" ")
+        for idx_w, w_str in enumerate(words[:2]):
+            draw.text((cx + 4, 460 + idx_w * 15), w_str, font=f_small, fill="#222222")
+
+    draw.rounded_rectangle(box(476, 366, 785, 544), radius=12, fill="#E0E0E0")
+    draw.line(box(630, 376, 630, 534), fill="#BBBBBB", width=1)
+    draw.line(box(486, 455, 775, 455), fill="#BBBBBB", width=1)
+
+    s_t, s_h = tuya.get("salon", DEFAULT_SALON)
+    draw_room_icon(draw, 494, 378, "salon")
+    draw.text((526, 380), "Salon", font=f_mid, fill="#111111")
+    draw.text((494, 412), s_t, font=f_mid, fill="#000000")
+    draw.text((552, 412), f"/ {s_h}", font=f_mid_reg, fill="#333333")
+
+    sy_t, sy_h = tuya.get("sypialnia", DEFAULT_SYPIALNIA)
+    draw_room_icon(draw, 644, 378, "sypialnia")
+    draw.text((676, 380), "Sypialnia", font=f_mid, fill="#111111")
+    draw.text((644, 412), sy_t, font=f_mid, fill="#000000")
+    draw.text((702, 412), f"/ {sy_h}", font=f_mid_reg, fill="#333333")
+
+    dz_t, dz_h = tuya.get("dziecko", DEFAULT_DZIECKO)
+    draw_room_icon(draw, 494, 467, "dziecko")
+    draw.text((526, 463), "Pokój", font=f_small_b, fill="#111111")
+    draw.text((526, 478), "dziecka", font=f_small_b, fill="#111111")
+    draw.text((494, 504), dz_t, font=f_mid, fill="#000000")
+    draw.text((552, 504), f"/ {dz_h}", font=f_mid_reg, fill="#333333")
+
+    z_name, z_sym, z_lines = get_zodiac_and_transit(now)
+    tile_cx = 708
+    if len(z_lines) == 1:
+        draw.text((tile_cx, 482), f"{z_sym} {z_name}", font=f_day_b, fill="#000000", anchor="mm")
+        draw.text((tile_cx, 512), nth(z_lines, 0, ""), font=f_small_b, fill="#222222", anchor="mm")
+    else:
+        draw.text((tile_cx, 473), f"{z_sym} {z_name}", font=f_day_b, fill="#000000", anchor="mm")
+        draw.text((tile_cx, 499), nth(z_lines, 0, ""), font=f_tiny_b, fill="#111111", anchor="mm")
+        draw.text((tile_cx, 521), nth(z_lines, 1, ""), font=f_tiny_b, fill="#333333", anchor="mm")
+
+    mzk_day_label, tram_times, sn_items, ko_items = get_mzk_departures(now)
+    draw.rounded_rectangle(box(16, 550, 785, 594), radius=8, fill="#D8D8D8", outline="#BBBBBB", width=1)
+
+    draw_transit_icon(draw, 24, 556, "tram")
+    if tram_times:
+        tram_str = " • ".join(tram_times)
+        draw.text((44, 554), f"Chełmińska (Linia 2 → Tarpno) [{mzk_day_label}]:", font=f_small_b, fill="#000000")
+        draw.text((44, 572), tram_str, font=f_mid, fill="#000000")
+    else:
+        draw.text((44, 563), f"Tramwaj 2: Brak kursów nocnych [{mzk_day_label}]", font=f_small, fill="#444444")
+
+    draw.line(box(310, 556, 310, 588), fill="#AAAAAA", width=1)
+    draw_transit_icon(draw, 318, 556, "bus")
+    draw.text((338, 554), "Śniadeckich:", font=f_small_b, fill="#000000")
+    if sn_items:
+        bx_pos = 318
+        for ln, t_str, dr_str in sn_items:
+            badge_txt = f"L{ln}"
+            bw_badge = 26 if len(badge_txt) <= 3 else 32
+            draw.rounded_rectangle(box(bx_pos, 571, bx_pos + bw_badge, 587), radius=4, outline="#000000", width=1)
+            draw.text((bx_pos + bw_badge // 2, 579), badge_txt, font=f_tiny_b, fill="#000000", anchor="mm")
+            bx_pos += bw_badge + 3
+            draw.text((bx_pos, 572), t_str, font=f_small_b, fill="#000000")
+            bx_pos += 37
+            draw.text((bx_pos, 572), f"→{dr_str[:5]}", font=f_small, fill="#222222")
+            bx_pos += 46
+    else:
+        draw.text((318, 572), "Brak kursów", font=f_small, fill="#111111")
+
+    draw.line(box(552, 556, 552, 588), fill="#AAAAAA", width=1)
+    draw_transit_icon(draw, 560, 556, "bus")
+    draw.text((580, 554), "Korczaka - Wysp.:", font=f_small_b, fill="#000000")
+    if ko_items:
+        bx_pos = 560
+        for ln, t_str, dr_str in ko_items:
+            badge_txt = f"L{ln}"
+            bw_badge = 26 if len(badge_txt) <= 3 else 32
+            draw.rounded_rectangle(box(bx_pos, 571, bx_pos + bw_badge, 587), radius=4, outline="#000000", width=1)
+            draw.text((bx_pos + bw_badge // 2, 579), badge_txt, font=f_tiny_b, fill="#000000", anchor="mm")
+            bx_pos += bw_badge + 3
+            draw.text((bx_pos, 572), t_str, font=f_small_b, fill="#000000")
+            bx_pos += 37
+            draw.text((bx_pos, 572), f"→{dr_str[:5]}", font=f_small, fill="#222222")
+            bx_pos += 46
+    else:
+        draw.text((560, 572), "Brak kursów", font=f_small, fill="#111111")
+
+    img.save("weather.png")
+    print("Wygenerowano weather.png (800x600)")
+
+if __name__ == "__main__":
+    generate_dashboard()
