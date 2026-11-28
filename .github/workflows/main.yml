@@ -10,12 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core && pip install -r requirements.txt
-      - run: python weather_station.py
-      - run: |
+      - name: Instalacja bibliotek systemowych
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core python3-requests python3-pil python3-ephem python3-bs4 python3-pip
+          pip install --break-system-packages imieniny || true
+      - name: Generowanie obrazu
+        run: python3 weather_station.py
+      - name: Zapis na GitHub
+        run: |
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
           git add weather.png
