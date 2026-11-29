@@ -181,7 +181,7 @@ def get_astro_and_zodiac(now):
     elif illum < 47:
         phase = f"{'Przybywający' if waxing else 'Malejący'} sierp • {illum}%"
     else:
-        phase = f"{'Poszerzony (garbaty) przybywający' if waxing else 'Garbaty ubywający'} • {illum}%"
+        phase = f"{'Poszerzony przybywający' if waxing else 'Garbaty ubywający'} • {illum}%"
 
     zodiacs = (((1,20),"Koziorożec","♑"),((2,19),"Wodnik","♒"),((3,21),"Ryby","♓"),((4,20),"Baran","♈"),((5,21),"Byk","♉"),((6,21),"Bliźnięta","♊"),((7,23),"Rak","♋"),((8,23),"Lew","♌"),((9,23),"Panna","♍"),((10,23),"Waga","♎"),((11,22),"Skorpion","♏"),((12,22),"Strzelec","♐"),((12,32),"Koziorożec","♑"))
     z_name, z_sym = next(((n, s) for (m, d), n, s in zodiacs if (now.month, now.day) < (m, d)), ("Koziorożec", "♑"))
