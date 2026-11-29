@@ -93,7 +93,7 @@ def ui_icon(name):
 "tram": '',
 "bus": '',
 }
-return icons.get(name, "")
+    return icons.get(name, "")
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
