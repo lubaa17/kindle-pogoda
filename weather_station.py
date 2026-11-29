@@ -162,8 +162,7 @@ def build_html():
     im = IMIENINY_SAMPLE.get((now.month, now.day), "")
     sp = SPECIAL_DAYS.get((now.month, now.day), "")
     top_txt = f"• {dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year} • Akt. {now.strftime('%H:%M')}" + (f" • Im. {im}" if im else "") + (f" • {sp}" if sp else "")
-
-        html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
     <div class="top"><div class="top-l"><b>{CITY_NAME}</b> {top_txt}</div><div class="bat">{os.getenv('KINDLE_BAT','84')}%</div></div>
     <div class="main">
       <div>
