@@ -163,38 +163,7 @@ def build_html():
     sp = SPECIAL_DAYS.get((now.month, now.day), "")
     top_txt = f"• {dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year} • Akt. {now.strftime('%H:%M')}" + (f" • Im. {im}" if im else "") + (f" • {sp}" if sp else "")
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    *{{box-sizing:border-box;margin:0;padding:0;font-family:'DejaVu Sans',sans-serif}}
-    body{{width:800px;height:600px;background:#F2F2F2;color:#111;overflow:hidden}}
-    .top{{height:30px;background:#111;color:#FFF;display:flex;align-items:center;padding:0 10px;font-size:11.5px;justify-content:space-between}}
-    .top-l{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:725px}}
-    .bat{{border:1.5px solid #FFF;padding:1px 5px;font-size:10px;font-weight:bold;background:#FFF;color:#000}}
-    .main{{display:grid;grid-template-columns:485px 295px;gap:10px;padding:8px 10px 4px 10px}}
-    .curr-row{{display:flex;align-items:center;justify-content:space-between;padding:0 14px}}
-    .temp-big{{font-size:86px;font-weight:bold;line-height:1}}
-    .desc-big{{font-size:19px;font-weight:bold;margin:2px 0 6px 14px}}
-    .det{{font-size:11.8px;line-height:1.58;margin-left:10px}}
-    .sun-bar{{display:grid;grid-template-columns:1fr 1fr 1.25fr;border-top:1px solid #555;border-bottom:1px solid #555;margin:6px 0;padding:5px 4px;font-size:11px}}
-    .sitem{{display:flex;align-items:center;gap:6px}}.sitem b{{display:block;font-size:14.5px}}
-    .days{{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}}
-    .dcol{{text-align:center;padding:7px 2px;border-radius:8px;border-right:1px solid #CCC}}
-    .dcol.sat{{background:#D4D4D4;border:none}}.dcol.sun{{background:#DFDFDF;border:none}}
-    .dname{{font-size:14px;font-weight:bold}}.dtemp{{font-size:14px;margin:4px 0}}.ddesc{{font-size:10px;margin-top:4px}}
-    .hbox{{background:#E4E4E4;border-radius:12px;padding:8px;position:relative;height:152px}}
-    .pbar{{position:absolute;bottom:64px;width:18px;z-index:1}}.bar-rain{{background:#555}}.bar-snow{{background:#FFF;border:1.5px solid #111}}.bar-sleet{{background:repeating-linear-gradient(45deg,#333,#333 3px,#FFF 3px,#FFF 6px);border:1px solid #111}}
-    .hcols{{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-size:11px;margin-top:2px}}
-    .astro{{display:flex;align-items:center;gap:12px;padding:8px 6px;min-height:92px}}
-    .aev{{font-size:11px;margin-top:4px;background:#E2E2E2;padding:3px 6px;border-radius:5px;border-left:3px solid #111}}
-    .rooms{{display:grid;grid-template-columns:1fr 1fr;background:#E0E0E0;border-radius:12px;height:186px}}
-    .rcell{{padding:9px 10px;border:0.5px solid #BDBDBD;display:flex;flex-direction:column;justify-content:center}}
-    .rhead{{display:flex;align-items:center;gap:6px;font-size:12.5px}}.rcell b{{font-size:14.5px;margin-top:6px}}
-    .zcell{{text-align:center;align-items:center;justify-content:space-between;padding:8px 6px}}
-    .zsym{{font-size:24px;line-height:1}}.zname{{font-size:13px;font-weight:bold}}.zdiv{{width:80%;height:1px;background:#BBB}}
-    .zretro{{font-size:10.5px;font-weight:bold;color:#111}}.zmoon{{font-size:11px;color:#333}}
-    .mzk{{width:780px;margin:2px 10px;background:#D8D8D8;border:1px solid #BBB;border-radius:8px;height:42px;display:flex;align-items:center;padding:0 10px;font-size:11px}}
-    .mzk-c1{{width:38%;border-right:1px solid #AAA;padding-right:8px}}.mzk-c2{{width:31%;border-right:1px solid #AAA;padding:0 8px}}.mzk-c3{{width:31%;padding-left:8px}}
-    .badge{{border:1px solid #111;border-radius:3px;padding:0 3px;font-weight:bold;font-size:10px;background:#EAEAEA}}
-    </style></head><body>
+        html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
     <div class="top"><div class="top-l"><b>{CITY_NAME}</b> {top_txt}</div><div class="bat">{os.getenv('KINDLE_BAT','84')}%</div></div>
     <div class="main">
       <div>
@@ -203,34 +172,31 @@ def build_html():
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; Prawdop.: <b>{p_prob}%</b> &bull; Ilość: <b>{p_sum} mm</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{feels}°C</b> &bull; Wiatr: <b>{wind} km/h</b> &bull; Ciśn.: <b>{press} hPa {p_arr}</b></div>
-{ui_icon('leaf')} Powietrze: {aq_lbl} ({pm25} µg/m³) • Wilg.: {hum}% • Biomet: {bio_ico} {bio_txt}{allergy_html}
-
-
-{ui_icon('sun_up')}Wschód{sr}
-{ui_icon('sun_up')}Zachód{ss}
-{ui_icon('clock')}Dzień trwa:{dur_txt}
-
-{days_html}
-
-
-{bars_html}{dots_svg}{h_cols}
-{comic_moon_svg(illum, waxing, 74)}{m_phase}{astro_sub}
-
-{ui_icon('salon')} Salon{DEFAULT_SALON} / {DEFAULT_SALON}
-{ui_icon('bed')} Sypialnia{DEFAULT_SYPIALNIA} / {DEFAULT_SYPIALNIA}
-{ui_icon('bear')} Pokój dziecka{DEFAULT_DZIECKO} / {DEFAULT_DZIECKO}
-{z_sym_big}{z_name_txt}{retro_html}{m_sign}
-
-
-
-
-{ui_icon('tram')} Chełmińska (L2 → Tarpno) [{mzk_day}]:
-{tram_txt}
-{ui_icon('bus')} Śniadeckich:
-{sn_txt}
-{ui_icon('bus')} Korczaka - Wysp.:
-{ko_txt}
-"""
+          <div>{ui_icon('leaf')} Powietrze: <b>{aq_lbl} ({pm25} µg/m³)</b> &bull; Wilg.: <b>{hum}%</b> &bull; Biomet: {bio_ico} <b>{bio_txt}</b>{allergy_html}</div>
+        </div>
+        <div class="sun-bar">
+          <div class="sitem">{ui_icon('sun_up')}<div>Wschód<b>{sr}</b></div></div>
+          <div class="sitem">{ui_icon('sun_up')}<div>Zachód<b>{ss}</b></div></div>
+          <div class="sitem">{ui_icon('clock')}<div>Dzień trwa:<b>{dur_txt}</b></div></div>
+        </div>
+        <div class="days">{days_html}</div>
+      </div>
+      <div>
+        <div class="hbox">{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#999" stop-opacity="0.65"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
+        <div class="astro">{comic_moon_svg(illum, waxing, 74)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+        <div class="rooms">
+          <div class="rcell"><div class="rhead">{ui_icon('salon')} Salon</div><b>{DEFAULT_SALON[0]} / {DEFAULT_SALON[1]}</b></div>
+          <div class="rcell"><div class="rhead">{ui_icon('bed')} Sypialnia</div><b>{DEFAULT_SYPIALNIA[0]} / {DEFAULT_SYPIALNIA[1]}</b></div>
+          <div class="rcell"><div class="rhead">{ui_icon('bear')} Pokój dziecka</div><b>{DEFAULT_DZIECKO[0]} / {DEFAULT_DZIECKO[1]}</b></div>
+          <div class="rcell zcell"><div class="zsym">{z_sym_big}</div><div class="zname">{z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
+        </div>
+      </div>
+    </div>
+    <div class="mzk">
+      <div class="mzk-c1">{ui_icon('tram')} <b>Chełmińska (L2 → Tarpno) [{mzk_day}]:</b><br><b>{tram_txt}</b></div>
+      <div class="mzk-c2">{ui_icon('bus')} <b>Śniadeckich:</b><br>{sn_txt}</div>
+      <div class="mzk-c3">{ui_icon('bus')} <b>Korczaka - Wysp.:</b><br>{ko_txt}</div>
+    </div></body></html>"""
     with open("dashboard.html", "w", encoding="utf-8") as f:
         f.write(html)
 
