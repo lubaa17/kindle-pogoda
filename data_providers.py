@@ -63,7 +63,7 @@ def met_to_wmo(sym):
     return 3
 
 def fetch_weather(now):
-    url = "https://met.no"
+   url = "https://" + "api.met.no/weatherapi/locationforecast/2.0/compact"
     headers = {"User-Agent": "KindleWeatherGrudziadz/3.0 (kontakt@grudziadz-pogoda.pl)"}
     r = requests.get(url, params={"lat": LAT, "lon": LON}, headers=headers, timeout=20)
     r.raise_for_status()
@@ -128,7 +128,7 @@ def fetch_weather(now):
 def fetch_air_pollen_biomet(pressure, p_prev, wind_spd, wmo_code):
     aq_label, pm25, pollen = "Dobra", 12, None
     try:
-        aq_url = "https://open-meteo.com"
+        aq_url = "https://" + "://open-meteo.com"
         aq_q = {
             "latitude": LAT,
             "longitude": LON,
