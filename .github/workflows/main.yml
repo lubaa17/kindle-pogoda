@@ -1,6 +1,8 @@
 name: Pogoda Kindle
 on:
   workflow_dispatch:
+  push:
+    branches: [kindle-2.0-final]
   schedule:
     - cron: '25,55 4-22 * * *'
 permissions:

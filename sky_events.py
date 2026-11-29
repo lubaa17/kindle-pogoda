@@ -182,3 +182,48 @@ def meteor_events(now, observer_at, ephem, clouds):
             result.append((name, f"ZHR {rate} · max {peak:%d.%m}"+suffix,
                            {"observation_start": begin, "observation_end": finish}))
     return result
+
+
+def occultation(name, meta, now, observer_at, ephem):
+    """Search the accepted visible Moon–planet window for disk overlap."""
+    from lunar_conjunctions import PLANETS
+
+    if meta["separation_deg"] > 0.4:
+        return None
+    planet_type = getattr(ephem, PLANETS[name.removeprefix("Księżyc + ")], None)
+    if planet_type is None:
+        return None
+
+    def overlaps(when):
+        site = observer_at(when)
+        moon, planet = ephem.Moon(site), planet_type(site)
+        separation = math.degrees(float(ephem.separation(moon, planet)))
+        return separation < (moon.size + planet.size) / 7200
+
+    window = observable_window(meta["observation_start"], meta["observation_end"], overlaps, 30)
+    if window and window[1] > now:
+        return ("Zakrycie · "+name.removeprefix("Księżyc + "),
+                "Optyka" if meta["optical"] else "Przez Księżyc",
+                {"observation_start": window[0], "observation_end": window[1]})
+    return None
+
+
+def aurora_forecast(now, dark, fetch_json, stamp, clouds):
+    """Intersect the official three-hour forecast period with local darkness."""
+    if not dark:
+        return []
+    endpoint = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json"
+    for row in fetch_json(endpoint):
+        if not isinstance(row, dict) or row.get("observed") != "predicted":
+            continue
+        start = stamp(row["time_tag"])
+        kp = float(row["kp"])
+        if not 6 <= kp <= 9:
+            continue
+        begin, end = max(now, dark[0], start), min(dark[1], start + timedelta(hours=3))
+        if begin < end:
+            cover = clouds(begin)
+            suffix = " · chmury" if cover is not None and cover >= 75 else ""
+            return [("Możliwa zorza", f"Prog. Kp {kp:.1f}"+suffix,
+                     {"observation_start": begin, "observation_end": end})]
+    return []

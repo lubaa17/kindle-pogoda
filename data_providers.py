@@ -334,6 +334,12 @@ def get_aurora_and_events(now, hourly=None):
     except Exception:
         pass
     if ephem:
+        from sky_events import aurora_forecast, geometric_events, iss_events, meteor_events, occultation
+        if not evs:
+            try:
+                evs.extend(aurora_forecast(origin, dark, get_json, stamp, clouds))
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                print(f"Prognoza zorzy: {exc}")
         nlc = _astro_window(origin, lambda t: (5,15) <= (t.astimezone(TZ).month,t.astimezone(TZ).day) <= (8,15) and -16 <= sun_alt(t) <= -6)
         if nlc:
             evs.append(("Możliwe obłoki srebrzyste", _window_label(origin,nlc)+cloud_note(nlc[0])))
@@ -341,9 +347,11 @@ def get_aurora_and_events(now, hourly=None):
         try:
             for name, label, meta in moon_events(now, LAT, LON, ephem):
                 evs.append((name, label+cloud_note(meta["closest_visible"]), meta))
+                occultation_event = occultation(name, meta, now, observer, ephem)
+                if occultation_event:
+                    evs.append(occultation_event)
         except Exception as exc:
             print(f"Astronomia: koniunkcje niedostępne: {exc}")
-        from sky_events import geometric_events, iss_events, meteor_events
         evs.extend(meteor_events(now, observer, ephem, clouds))
         try:
             evs.extend(geometric_events(now, LAT, LON, observer, ephem, clouds))
