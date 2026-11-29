@@ -14,6 +14,40 @@ from data_providers import (
     get_astro_and_zodiac, get_mzk_live, get_aurora_and_events
 )
 
+def event_kind(name):
+    n=name.lower()
+    for words,kind,label,priority in [
+        (('zaćmienie',),'eclipse','Zaćmienie',100), (('tranzyt',),'orbit','Tranzyt',95),
+        (('zorza',),'aurora','Zorza',90), (('kometa',),'comet','Kometa',85),
+        (('zakrycie',),'eclipse','Zakrycie',80), (('obłoki','nlc'),'nlc','NLC',65),
+        (('księżyc +','koniunkcja'),'orbit','Koniunkcja',55), (('opozycja',),'orbit','Opozycja',50),
+        (('iss',),'iss','ISS',40)]:
+        if any(w in n for w in words): return kind,label,priority
+    return 'meteor','Meteory',70
+
+def event_icon(kind):
+    shapes={
+      'aurora':'<path d="M2 23 Q8 0 15 16 T30 3 M2 29 Q8 6 15 22 T30 9 M2 17 Q8 -6 15 10 T30 0"/>',
+      'comet':'<circle cx="23" cy="23" r="6" fill="#aaa"/><path d="M18 18 L3 3 M14 23 L2 12 M23 14 L12 2"/>',
+      'iss':'<g transform="rotate(-30 16 16)"><rect x="12" y="9" width="8" height="14" fill="#aaa"/><rect x="1" y="6" width="8" height="20"/><rect x="23" y="6" width="8" height="20"/><path d="M1 13 H9 M1 20 H9 M23 13 H31 M23 20 H31 M9 16 H12 M20 16 H23"/></g>',
+      'nlc':'<path d="M2 8 Q8 2 16 8 T30 8 M2 15 Q8 9 16 15 T30 15 M2 22 Q8 16 16 22 T30 22"/>',
+      'orbit':'<circle cx="11" cy="17" r="7" fill="#ddd"/><circle cx="24" cy="10" r="4"/><ellipse cx="16" cy="16" rx="15" ry="6" transform="rotate(-35 16 16)"/>',
+      'eclipse':'<circle cx="16" cy="16" r="12"/><circle cx="20" cy="14" r="10" fill="#333"/>',
+      'meteor':'<path d="M3 3 L22 22 M10 2 L28 20 M2 12 L17 27"/><circle cx="24" cy="24" r="3" fill="#aaa"/>'}
+    return '<svg viewBox="0 0 32 32" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[kind]+'</svg>'
+
+def render_events(events):
+    if not events: return ''
+    ranked=sorted(events,key=lambda e:-event_kind(str(e[0]))[2]); name,detail=ranked[0][:2]
+    kind,_,_=event_kind(name)
+    out='<div class="astro-primary">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+html_lib.escape(detail)+'</span></div></div>'
+    groups={}
+    for e in ranked[1:]:
+        k,label,_=event_kind(e[0]); groups.setdefault(k,[label,0])[1]+=1
+    if groups:
+        out+='<div class="astro-secondary">'+''.join('<div>'+event_icon(k)+'<span>'+label+(f' ×{count}' if count>1 else '')+'</span></div>' for k,(label,count) in groups.items())+'</div>'
+    return out
+
 def wmo_info(code):
     m = {0:("Słonecznie","Słonecznie"),1:("Przeważnie słonecznie","Przew. słon."),2:("Częściowe zachmurzenie","Małe zachm."),3:("Pochmurno","Pochmurno"),45:("Mgła","Mgła"),48:("Mgła osadzająca szadź","Mgła"),51:("Lekka mżawka","Mżawka"),53:("Umiarkowana mżawka","Mżawka"),55:("Gęsta mżawka","Mżawka"),61:("Słaby deszcz","Słaby deszcz"),63:("Umiarkowany deszcz","Deszcz"),65:("Silny deszcz / ulewa","Ulewa"),68:("Deszcz ze śniegiem","Deszcz/śnieg"),71:("Słaby śnieg","Słaby śnieg"),73:("Opady śniegu","Śnieg"),75:("Silna śnieżyca","Śnieżyca"),80:("Przelotny deszcz","Przel. deszcz"),82:("Gwałtowna ulewa","Ulewa"),85:("Przelotny śnieg","Przel. śnieg"),95:("Burza","Burza"),96:("Burza z gradem","Burza/grad"),99:("Burza z silnym gradem","Burza/grad")}
     m.update({56:("Marznąca mżawka","Marz. mżawka"),57:("Silna marznąca mżawka","Marz. mżawka"),66:("Marznący deszcz","Marz. deszcz"),67:("Silny marznący deszcz","Marz. deszcz"),77:("Ziarna śnieżne","Ziarna śn."),81:("Przelotny deszcz","Przel. deszcz"),86:("Silny przelotny śnieg","Przel. śnieg")})
@@ -41,6 +75,11 @@ def weather_svg(code, temp_c=15, size=60):
     elif code in (95,96,99):
         hail = '<circle cx="20" cy="54" r="2.2" fill="#FFF" stroke="#111" stroke-width="1.3"/><circle cx="44" cy="54" r="2.2" fill="#FFF" stroke="#111" stroke-width="1.3"/>' if code in (96,99) else ""
         fx = f'<polygon points="33,42 25,53 31,53 28,62 40,49 34,49" fill="#F2F2F2" stroke="#111" stroke-width="1.8"/>{hail}'
+    # Hero only: broaden the cloud and keep precipitation compact below it.
+    if size == 192 and code not in (0,1,2):
+        cloud = f'<g transform="translate(-9 -5) scale(1.28 1.05)">{cloud}</g>'
+        if fx:
+            fx = f'<g transform="translate(-5 1) scale(1.15 .85)">{fx}</g>'
     body = sun if code == 0 else ((psun + cloud) if code in (1, 2) else (cloud + fx))
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
@@ -201,19 +240,19 @@ def build_html():
     tmin_h, tmax_h = (min(valid),max(valid)) if valid else (0,0)
     span_h = max(1,tmax_h-tmin_h)
     xs = [int(28 + i * 55.75) for i in range(5)]
-    ys = [44 - int(((ht - tmin_h) / span_h) * 20) if ht is not None else 44 for ht in h_temps]
+    ys = [40 - int(((ht - tmin_h) / span_h) * 16) if ht is not None else 44 for ht in h_temps]
 
     bars_html = ""
     for i in range(5):
         if h_prec[i] is not None and h_prec[i] > 0:
-            bh = min(38, max(6, int(h_prec[i] * 12)))
+            bh = min(28, max(4, int(h_prec[i] * 12)))
             hc = h_codes[i]
             cls = "bar-snow" if hc in (71,73,75,77,85,86) else ("bar-sleet" if hc == 68 else "bar-rain" if hc in (51,53,55,56,57,61,63,65,66,67,80,81,82) else "bar-unknown")
-            bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-1}px;height:{bh}px"></div>'
+            bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-9}px;height:{bh}px"></div>'
 
     x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5)) if len(valid)==5 else ""
-    poly_str = f"{x_first},62 {pts_str} {x_last},62" if pts_str else ""
+    poly_str = f"{x_first},56 {pts_str} {x_last},56" if pts_str else ""
     dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{fmt(h_temps[i], "°C")}</text>' for i in range(5) if h_temps[i] is not None)
     h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}{"*" if h_prec[i] is None else ""}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
 
@@ -238,15 +277,14 @@ def build_html():
 
     allergy_html = ""
     if pollen:
-        p_name, p_kind, p_pct = pollen
-        p_svg = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
-        allergy_html = f'<div>Pyłki: {p_svg} <b>{p_name} {fmt(p_pct)} ziaren/m³</b></div>'
-
-    astro_cls = "astro-txt" if astro_evs else "astro-txt centered"
-    astro_sub = f'<div class="aev">✨ <b>{nth(astro_evs[0], 0)}</b>: {nth(astro_evs[0], 1)}</div>' if astro_evs else ""
+        items=[f'{html_lib.escape(name)} {pct}% ({fmt(v,digits=1)})' for name,pct,v in pollen]
+        allergy_html = '<div class="pollen-row"><b>Pyłki (ziaren/m³, indeks szac.):</b> '+ ' · '.join(items)+'</div>'
+    astro_cls = "astro-txt centered" if not astro_evs else "astro-txt"
+    astro_count = len(astro_evs)
+    astro_sub = render_events(astro_evs)
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "—")
-    retro_html = f'<div class="zretro">{", ".join(retro_l)}</div>' if retro_l else ""
+    retro_html = f'<div class="zretro">{", ".join(retro_l).replace(" (R)", "") } (R)</div>' if retro_l else ""
 
     mzk_day, trams, sn_l, ko_l = get_mzk_live(now)
     sn_l = sorted(sn_l, key=lambda x: nth(x, 1, ""))
@@ -289,7 +327,7 @@ def build_html():
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon">{weather_svg(wmo, t_now, 192)}</div></div>
+        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}</div></div>
         <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
@@ -307,13 +345,13 @@ def build_html():
         <div class="days">{days_html}</div>
       </div>
       <div class="right-col">
-        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
-        <div class="astro">{realistic_moon_img(illum, waxing, 82)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
+        <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
         <div class="rooms">
           <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
           <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
           <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
-          <div class="rcell zcell">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
+          <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>
     </div>
@@ -324,7 +362,7 @@ def build_html():
     </div><script>
     (() => {{
       const hero = document.querySelector('.hero-icon svg');
-      if (hero) {{ const b = hero.getBBox(); if (b.width && b.height) hero.setAttribute('viewBox', `${{b.x-3}} ${{b.y-3}} ${{b.width+6}} ${{b.height+6}}`); }}
+      if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
       const bar = document.querySelector('.top-l');
       const parts = [...bar.querySelectorAll('.top-info')];
       const fit = () => {{

@@ -86,3 +86,49 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .hero-icon svg { width:192px; height:125px; overflow:visible; }
 .temp-big { min-width:0; white-space:nowrap; }
 .ddate { font-size:11px; font-weight:600; line-height:1.1; }
+
+/* Astronomy: fixed footprint, no empty event cards. */
+.astro { flex-shrink:0; gap:6px; height:104px; }
+.astro-txt { min-width:0; text-align:center; }
+.astro-events { display:grid; grid-template-columns:1fr; gap:2px; }
+.aev { margin:0; padding:2px 3px; font-size:10px; line-height:1.1; }
+.aev span { display:block; }
+.astro-n1 .aev { font-size:12px; padding:5px; }
+.astro-n3 .astro-events, .astro-n4 .astro-events { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.astro-n4 .aev { font-size:9px; }
+.astro-n4 .astro-events { max-height:76px; overflow:auto; }
+
+/* Independent hourly bands: chart 62px, precipitation 30px, labels/icons 44px. */
+.hbox { display:flex; flex-direction:column; }
+.hbox > svg { display:block; flex:0 0 62px; }
+.hprec { position:relative; flex:0 0 30px; width:279px; }
+.hprec .pbar { bottom:1px; }
+.hcols { margin-top:2px; flex:0 0 44px; }
+.hcol { display:flex; flex-direction:column; align-items:center; line-height:12px; }
+.hcol svg { flex:none; width:30px; height:30px; }
+.curr-row { height:138px; }
+.hero-icon, .hero-icon svg { height:138px; }
+.hero-icon svg { overflow:hidden; }
+.has-retro .zart { width:43px; height:43px; flex-shrink:0; }
+.has-retro .zretro { font-size:9.5px; line-height:11px; }
+.zmoon { display:flex; align-items:center; gap:3px; flex-shrink:0; }
+.pollen-row { padding-left:20px; line-height:1.25; }
+
+/* Static astronomy: no scrolling. */
+.astro { height:112px; gap:5px; padding:3px 2px; }
+.astro > img { flex:none; object-fit:contain; max-width:88px; }
+.astro-txt > b { font-size:12px !important; line-height:14px; }
+.astro-primary { display:flex; align-items:center; gap:4px; background:#ddd; border:1px solid #aaa; border-radius:5px; padding:3px; text-align:left; }
+.astro-primary svg { width:32px; height:32px; flex:none; }
+.astro-primary div { min-width:0; font-size:10px; line-height:12px; }
+.astro-primary span { display:block; }
+.astro-secondary { display:flex; justify-content:space-evenly; flex-wrap:wrap; gap:1px; }
+.astro-secondary > div { display:flex; flex-direction:column; align-items:center; font-size:8px; line-height:9px; }
+.astro-secondary svg { width:19px; height:19px; }
+.pollen-row { padding-left:0; font-size:11px; line-height:1.2; overflow-wrap:anywhere; }
+
+/* Hero: independent of forecast icons; protect temperature from overlap. */
+.curr-row { gap:8px; }
+.temp-big { flex:1 1 auto; font-size:clamp(64px, 12vw, 96px); }
+.hero-icon { flex:0 0 192px; min-width:0; }
+.hero-icon svg { display:block; width:100%; height:138px; }

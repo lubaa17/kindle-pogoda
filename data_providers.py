@@ -217,16 +217,27 @@ def gios_air(now):
                 if v is not None and v>=0 and 0<=age<=7200: return v
     return None
 
+# Robocze punkty odniesienia indeksu 100%, nie normy medyczne.
+POLLEN_REFERENCE = {'alder': ('Olcha', 100), 'birch': ('Brzoza', 100), 'grass': ('Trawy', 50), 'mugwort': ('Bylica', 30), 'ragweed': ('Ambrozja', 20), 'olive': ('Oliwka', 100)}
+def pollen_index(values):
+    result=[]
+    for key,(name,ref) in POLLEN_REFERENCE.items():
+        v=number(values.get(key+'_pollen'))
+        if v is not None and math.isfinite(v) and v>0:
+            result.append((name,max(1,min(100,round(100*v/ref))),v))
+    return sorted(result,key=lambda x:(-x[1],x[0]))
+
 def fetch_air_pollen_biomet(pressure,p_prev,wind_spd,wmo_code):
     label,pm,pollen='Brak danych',None,None
     try:
-        j=get_json('https://air-quality-api.open-meteo.com/v1/air-quality',params={'latitude':LAT,'longitude':LON,'current':'pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen','timezone':'UTC'})['current']
+        j=get_json('https://air-quality-api.open-meteo.com/v1/air-quality',params={'latitude':LAT,'longitude':LON,'current':'pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen,olive_pollen','timezone':'UTC'})['current']
         if abs((datetime.datetime.now(UTC)-stamp(j['time'])).total_seconds())>7200: raise ValueError('Stare dane CAMS')
         pm=number(j.get('pm2_5'))
         if pm is not None and pm>=0: label='CAMS PM2.5'
         else: pm=None
-        candidates=[(name,kind,number(j.get(key))) for name,kind,key in [('Trawa','grass','grass_pollen'),('Brzoza','tree','birch_pollen'),('Olcha','tree','alder_pollen'),('Bylica','flower','mugwort_pollen'),('Ambrozja','flower','ragweed_pollen')]]
-        pollen=max((x for x in candidates if x[2] is not None and x[2]>=1),key=lambda x:x[2],default=None)
+        pollen=pollen_index(j)
+        if not any(number(j.get(k+'_pollen')) is not None for k in POLLEN_REFERENCE): pollen=None
+        print('Pyłki CAMS:',pollen)
     except Exception as e: print(f'CAMS: {e}')
     try:
         measured=gios_air(datetime.datetime.now(UTC))
@@ -284,18 +295,59 @@ def get_mzk_live(now):
     ko = [("17", t, "Tarpno") for t in ("06:20","07:20","08:20","10:20","12:20","14:20","16:08","16:38","18:20","20:20") if t >= now_hhmm][:2]
     return day_lbl, trams, sn, ko
 
+def _astro_window(now, predicate, hours=18):
+    """Sample local geometry at 10-minute intervals; return first future window."""
+    step = datetime.timedelta(minutes=10)
+    start = None
+    for i in range(hours * 6 + 1):
+        t = now + i * step
+        if predicate(t):
+            if start is None: start = t
+        elif start is not None:
+            return start, t
+    return None  # Do not invent an end beyond the calculation horizon.
+
+
+def _window_label(now, window):
+    start, end = window
+    delta = start-now if start > now else end-now
+    minutes = max(0, round(delta.total_seconds()/60))
+    return ('za ' if start > now else 'poz. ') + f'{minutes//60}h {minutes%60:02d}m'
+
+
 def get_aurora_and_events(now):
     evs = []
+    def observer(t):
+        o = ephem.Observer(); o.lat, o.lon = str(LAT), str(LON)
+        o.date = t.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+        return o
+    def sun_alt(t): return math.degrees(float(ephem.Sun(observer(t)).alt))
+    dark = _astro_window(now, lambda t: sun_alt(t) <= -12) if ephem else None
     try:
-        kp_res = requests.get("https://" + "services.swpc.noaa.gov/products/noaa-planetary-k-index.json", timeout=8).json()
-        kp = float(nth(nth(kp_res, -1, ()), 1, 0.0))
-        if kp >= 6.0:
-            evs.append(("Zorza polarna", f"Indeks Kp {kp:.1f}"))
+        rows = requests.get("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", timeout=8).json()
+        stamp = datetime.datetime.fromisoformat(rows[-1][0].replace('Z','+00:00'))
+        if stamp.tzinfo is None: stamp = stamp.replace(tzinfo=datetime.timezone.utc)
+        age = (now-stamp).total_seconds()
+        kp = float(rows[-1][1])
+        if 0 <= age <= 4*3600 and kp >= 6 and dark:
+            evs.append(("Możliwa zorza", f"Kp {kp:.1f} · ciemność {_window_label(now,dark)}"))
     except Exception:
         pass
     showers = (("Kwadrantydy",(1,1),(1,5),110),("Lirydy",(4,21),(4,24),18),("Perseidy",(8,11),(8,14),100),("Orionidy",(10,20),(10,23),20),("Leonidy",(11,16),(11,19),15),("Geminidy",(12,12),(12,15),120))
-    for name, (sm, sd), (em, ed), zhr in showers:
-        if (sm, sd) <= (now.month, now.day) <= (em, ed):
-            evs.append((f"Noc {name}", f"Do {zhr} meteorów/h"))
+    if dark:
+        for name, start, end, zhr in showers:
+            if start <= (dark[0].month,dark[0].day) <= end:
+                evs.append((name, f"ZHR ~{zhr} · {_window_label(now,dark)}"))
+    if ephem:
+        nlc = _astro_window(now, lambda t: (5,15) <= (t.month,t.day) <= (8,15) and -16 <= sun_alt(t) <= -6)
+        if nlc:
+            evs.append(("Możliwe obłoki srebrzyste", _window_label(now,nlc)))
+        for name, planet in (("Merkury",ephem.Mercury),("Wenus",ephem.Venus),("Mars",ephem.Mars),("Jowisz",ephem.Jupiter),("Saturn",ephem.Saturn)):
+            def close(t):
+                o=observer(t); m=ephem.Moon(o); p=planet(o)
+                return sun_alt(t) <= -6 and min(float(m.alt),float(p.alt)) >= math.radians(5) and float(ephem.separation(m,p)) <= math.radians(5)
+            window = _astro_window(now, close)
+            if window:
+                o=observer(window[0]); sep=math.degrees(float(ephem.separation(ephem.Moon(o),planet(o))))
+                evs.append((f"Księżyc + {name}", f"{sep:.1f}° · {_window_label(now,window)}"))
     return evs
-
