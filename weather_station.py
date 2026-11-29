@@ -272,10 +272,10 @@ def build_html():
 if __name__ == "__main__":
     build_html()
     cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-try:
-subprocess.run(cmd, check=True)
-except Exception:
-cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-subprocess.run(cmd, check=True)
-Image.open("raw.png").convert("L").save("weather.png")
-print("Gotowe!")
+    try:
+        subprocess.run(cmd, check=True)
+    except Exception:
+        cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
+        subprocess.run(cmd, check=True)
+    Image.open("raw.png").convert("L").save("weather.png")
+    print("Gotowe!")
