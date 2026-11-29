@@ -74,3 +74,15 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .mzk { padding-top: 4px; padding-bottom: 4px; }
 .mzk-c1, .mzk-c2, .mzk-c3 { line-height: 12px; min-width: 0; }
 .mzk .transport-icon { width: 14px; height: 14px; vertical-align: middle !important; }
+
+/* Lato information strip, measured abbreviation and fixed weather icon slot. */
+.top-l { display:flex; align-items:center; flex:1; min-width:0; max-width:none; --info-size:12.5px; text-overflow:clip; }
+.top-city { flex:none; }
+.top-info { font-family:Lato, sans-serif; font-weight:600; font-size:var(--info-size); flex:none; padding:0 6px; border-left:1px solid #888; line-height:16px; }
+.top-city { margin-right:6px; }
+.top-truncate { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.bat-wrap { flex:none; margin-left:6px; }
+.hero-icon { width:192px; height:125px; flex:0 0 192px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.hero-icon svg { width:192px; height:125px; overflow:visible; }
+.temp-big { min-width:0; white-space:nowrap; }
+.ddate { font-size:11px; font-weight:600; line-height:1.1; }

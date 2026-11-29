@@ -1,4 +1,6 @@
 import os
+import re
+import html as html_lib
 import io
 import math
 import base64
@@ -218,7 +220,7 @@ def build_html():
             db_cls = "bar-snow" if dc in (71,73,75,85,86) else ("bar-sleet" if dc == 68 else "bar-rain")
             d_bar = f'<div class="dbar-wrap"><div class="dbar {db_cls}" style="height:{dbh}px"></div></div>'
         _, short_d = wmo_info(dc)
-        days_html += f'<div class="{d_cls}"><div class="dname">{dni_s[wd]}</div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
+        days_html += f'<div class="{d_cls}"><div class="dhead"><div class="dname">{dni_s[wd]}</div><div class="ddate">{dt_d:%d.%m}</div></div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
 
     allergy_html = ""
     if pollen:
@@ -247,7 +249,20 @@ def build_html():
     mies = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
     im = IMIENINY_SAMPLE.get((now.month, now.day), "")
     sp = SPECIAL_DAYS.get((now.month, now.day), "")
-    top_txt = f"• {dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year} • Akt. {now.strftime('%H:%M')}" + (f" • Im. {im}" if im else "") + (f" • {sp}" if sp else "")
+    if (now.month, now.day) == (8, 15):
+        sp = "Wniebowzięcie Najświętszej Maryi Panny / Święto Wojska Polskiego"
+    top_date = f"{dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year}"
+    short_date = f"{dni_s[now.weekday()].title()}, {now:%d.%m.%Y}"
+    top_parts = [(top_date, short_date), (f"Akt. {now:%H:%M}", f"Akt. {now:%H:%M}")]
+    if im: top_parts.append((f"Im. {im}", f"Im. {im}"))
+    if sp:
+        short_sp = sp
+        for full, short in (("Wniebowzięcie Najświętszej Maryi Panny", "WNP"), ("Święto Wojska Polskiego", "Święto WP"), ("Święto Niepodległości", "Św. Niepodległości"), ("Wszystkich Świętych", "Wsz. Świętych"), ("Pierwszy Dzień", "1. D.")):
+            short_sp = short_sp.replace(full, short)
+        short_sp = re.sub(r"\bDzień\b", "D.", short_sp)
+        top_parts.append((sp, short_sp))
+    top_txt = "".join(f'<span class="top-info" data-short="{html_lib.escape(short, quote=True)}">{html_lib.escape(full)}</span>' for full, short in top_parts)
+
     try:
         bat_pct = int(os.getenv("KINDLE_BAT", ""))
         if not 0 <= bat_pct <= 100: raise ValueError()
@@ -255,12 +270,12 @@ def build_html():
 
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
     <div class="top">
-      <div class="top-l"><b>{CITY_NAME}</b> {top_txt}</div>
+      <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div>{weather_svg(wmo, t_now, 152)}</div>
+        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon">{weather_svg(wmo, t_now, 192)}</div></div>
         <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
@@ -292,7 +307,31 @@ def build_html():
       <div class="mzk-c1">{ui_icon('tram')} <b>Chełmińska (L2 → Tarpno) [{mzk_day}, arch.]:</b><br><b>{tram_txt}</b></div>
       <div class="mzk-c2">{ui_icon('bus')} <b>Śniadeckich:</b><br>{sn_txt}</div>
       <div class="mzk-c3">{ui_icon('bus')} <b>Korczaka - Wysp.:</b><br>{ko_txt}</div>
-    </div></body></html>"""
+    </div><script>
+    (() => {{
+      const hero = document.querySelector('.hero-icon svg');
+      if (hero) {{ const b = hero.getBBox(); if (b.width && b.height) hero.setAttribute('viewBox', `${{b.x-3}} ${{b.y-3}} ${{b.width+6}} ${{b.height+6}}`); }}
+      const bar = document.querySelector('.top-l');
+      const parts = [...bar.querySelectorAll('.top-info')];
+      const fit = () => {{
+        if (bar.scrollWidth <= bar.clientWidth) return;
+        for (const el of [...parts].reverse()) {{
+          el.textContent = el.dataset.short;
+          if (bar.scrollWidth <= bar.clientWidth) return;
+        }}
+        for (const size of [12, 11.5, 11, 10.5]) {{
+          bar.style.setProperty('--info-size', size + 'px');
+          if (bar.scrollWidth <= bar.clientWidth) return;
+        }}
+        // Preserve date, update and battery; truncate only remaining long information.
+        const last = parts[parts.length - 1];
+        if (last && parts.length > 2) last.classList.add('top-truncate');
+        if (bar.scrollWidth > bar.clientWidth && parts.length > 3) parts[2].classList.add('top-truncate');
+      }};
+      fit();
+      document.fonts.ready.then(fit);
+    }})();
+    </script></body></html>"""
     with open("dashboard.html", "w", encoding="utf-8") as f:
         f.write(html)
 
