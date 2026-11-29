@@ -137,6 +137,20 @@ def fmt(v, unit="", digits=0):
     if value == 0: value = 0
     return f"{value:.{digits}f}".replace(".", ",") + unit
 
+def moon_phase_svg(illum, waxing):
+    if illum is None:
+        return ''
+    f = max(0, min(1, float(illum)/100))
+    sweep = int(bool(waxing))
+    if f == 1:
+        lit = '<circle cx="12" cy="12" r="10" fill="#fff"/>'
+    elif f == 0:
+        lit = ''
+    else:
+        end = 'L12 2' if f == .5 else f'A{abs(2*f-1)*10:.3f} 10 0 0 {sweep if f > .5 else 1-sweep} 12 2'
+        lit = f'<path d="M12 2 A10 10 0 0 {sweep} 12 22 {end} Z" fill="#fff"/>'
+    return f'<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="10" fill="#222"/>{lit}<circle cx="12" cy="12" r="10" fill="none" stroke="#111" stroke-width="1.5"/></svg>'
+
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
@@ -299,7 +313,7 @@ def build_html():
           <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
           <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
           <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
-          <div class="rcell zcell">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
+          <div class="rcell zcell">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>
     </div>
