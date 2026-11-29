@@ -258,17 +258,12 @@ def get_astro_and_zodiac(now):
     illum = round(moon.phase)
     prev = ephem.Observer()
     prev.date = (now_utc - datetime.timedelta(hours=12)).strftime("%Y/%m/%d %H:%M:%S")
-    waxing = moon.phase > ephem.Moon(prev).phase
-    if illum >= 97:
-        phase = f"Pełnia • {illum}%"
-    elif illum <= 3:
-        phase = f"Nów • {illum}%"
-    elif 47 <= illum <= 53:
-        phase = f"{'Pierwsza' if waxing else 'Ostatnia'} kwadra • {illum}%"
-    elif illum < 47:
-        phase = f"{'Przybywający' if waxing else 'Malejący'} sierp • {illum}%"
-    else:
-        phase = f"{'Poszerzony przybywający' if waxing else 'Garbaty ubywający'} • {illum}%"
+    from lunar_phases import phase_from_ephem
+    name, waxing = phase_from_ephem(now, ephem)
+    if name == "Pełnia":
+        from lunar_full_moons import full_moon_from_ephem
+        name = full_moon_from_ephem(now, ephem)
+    phase = f"{name} • {illum}%"
 
     zodiacs = (((1,20),"Koziorożec","♑"),((2,19),"Wodnik","♒"),((3,21),"Ryby","♓"),((4,20),"Baran","♈"),((5,21),"Byk","♉"),((6,21),"Bliźnięta","♊"),((7,23),"Rak","♋"),((8,23),"Lew","♌"),((9,23),"Panna","♍"),((10,23),"Waga","♎"),((11,22),"Skorpion","♏"),((12,22),"Strzelec","♐"),((12,32),"Koziorożec","♑"))
     z_name, z_sym = next(((n, s) for (m, d), n, s in zodiacs if (now.month, now.day) < (m, d)), ("Koziorożec", "♑"))
@@ -312,7 +307,9 @@ def _window_label(now, window):
     start, end = window
     delta = start-now if start > now else end-now
     minutes = max(0, round(delta.total_seconds()/60))
-    return ('za ' if start > now else 'poz. ') + f'{minutes//60}h {minutes%60:02d}m'
+    hours, mins = divmod(minutes, 60)
+    parts = ([f'{hours} godz.'] if hours else []) + ([f'{mins} min.'] if mins or not hours else [])
+    return ('za ' if start > now else 'poz. ') + ' '.join(parts)
 
 
 def get_aurora_and_events(now):

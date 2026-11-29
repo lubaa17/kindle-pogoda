@@ -26,21 +26,68 @@ def event_kind(name):
     return 'meteor','Meteory',70
 
 def event_icon(kind):
-    shapes={
-      'aurora':'<path d="M2 23 Q8 0 15 16 T30 3 M2 29 Q8 6 15 22 T30 9 M2 17 Q8 -6 15 10 T30 0"/>',
-      'comet':'<circle cx="23" cy="23" r="6" fill="#aaa"/><path d="M18 18 L3 3 M14 23 L2 12 M23 14 L12 2"/>',
-      'iss':'<g transform="rotate(-30 16 16)"><rect x="12" y="9" width="8" height="14" fill="#aaa"/><rect x="1" y="6" width="8" height="20"/><rect x="23" y="6" width="8" height="20"/><path d="M1 13 H9 M1 20 H9 M23 13 H31 M23 20 H31 M9 16 H12 M20 16 H23"/></g>',
-      'nlc':'<path d="M2 8 Q8 2 16 8 T30 8 M2 15 Q8 9 16 15 T30 15 M2 22 Q8 16 16 22 T30 22"/>',
-      'orbit':'<circle cx="11" cy="17" r="7" fill="#ddd"/><circle cx="24" cy="10" r="4"/><ellipse cx="16" cy="16" rx="15" ry="6" transform="rotate(-35 16 16)"/>',
-      'eclipse':'<circle cx="16" cy="16" r="12"/><circle cx="20" cy="14" r="10" fill="#333"/>',
-      'meteor':'<path d="M3 3 L22 22 M10 2 L28 20 M2 12 L17 27"/><circle cx="24" cy="24" r="3" fill="#aaa"/>'}
-    return '<svg viewBox="0 0 32 32" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+shapes[kind]+'</svg>'
+    shapes = {
+        'aurora': '<path d="M3 8 C10 2 12 17 19 10 S25 5 29 8 M3 13 C10 7 12 22 19 15 S25 10 29 13 M6 17 V23 M11 19 V27 M17 19 V25 M23 15 V22"/>',
+        'comet': '<circle cx="23" cy="23" r="5"/><path d="M19 20 Q10 14 3 3 Q15 8 25 18 M18 24 L5 13"/>',
+        'iss': '<g transform="rotate(-30 16 16)"><rect x="13" y="9" width="6" height="14" rx="2"/><rect x="3" y="7" width="7" height="18"/><rect x="22" y="7" width="7" height="18"/><path d="M3 13 H10 M3 19 H10 M22 13 H29 M22 19 H29 M10 16 H13 M19 16 H22"/></g>',
+        'nlc': '<path d="M3 15 Q8 9 13 14 T23 13 T29 12 M3 20 Q8 14 13 19 T23 18 T29 17 M6 25 Q11 20 16 24 T26 23 M23 3 V7 M21 5 H25"/>',
+        'orbit': '<circle cx="12" cy="19" r="7"/><circle cx="24" cy="8" r="4"/><path d="M4 28 L28 4" stroke-dasharray="1 4"/>',
+        'eclipse': '<circle cx="16" cy="16" r="12"/><path d="M16 4 A12 12 0 0 0 16 28 A9 12 0 0 1 16 4 Z" fill="currentColor" stroke="none"/>',
+        'meteor': '<path d="M4 4 L17 17 M15 4 L25 14 M4 15 L12 23"/><circle cx="20" cy="20" r="2.5"/><circle cx="27" cy="16" r="1.5"/><circle cx="14" cy="25" r="1.5"/>'}
+    return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+shapes[kind]+'</svg>'
 
-def render_events(events):
+
+def event_state(event, now):
+    # Optional third tuple item: verified, timezone-aware maximum interval.
+    if len(event) < 3 or not isinstance(event[2], dict) or now is None:
+        return 'normal'
+    start, end = event[2].get('peak_start'), event[2].get('peak_end')
+    if not all(isinstance(t, datetime.datetime) and t.utcoffset() is not None for t in (start, end, now)) or end <= start:
+        return 'normal'
+    now, start, end = (t.astimezone(datetime.timezone.utc) for t in (now, start, end))
+    if start <= now < end:
+        return 'peak'
+    if datetime.timedelta(0) < start-now <= datetime.timedelta(minutes=30):
+        return 'soon'
+    return 'normal'
+
+
+def event_detail(event, now):
+    detail = event[1]
+    if len(event) < 3 or not isinstance(event[2], dict):
+        return detail
+    meta = event[2]
+    end = meta.get('observation_end')
+    if not all(isinstance(t, datetime.datetime) and t.utcoffset() is not None for t in (now, end)):
+        return detail
+    delta = end.astimezone(datetime.timezone.utc) - now.astimezone(datetime.timezone.utc)
+    if delta.total_seconds() <= 0:
+        return None
+    def duration(delta):
+        minutes = max(1, math.ceil(delta.total_seconds()/60))
+        h, m = divmod(minutes, 60)
+        return ' '.join(([f'{h}h'] if h else []) + ([f'{m}m'] if m else []))
+    remaining = 'Pozostało ' + duration(delta)
+    state = event_state(event, now)
+    if state == 'peak':
+        return 'MAKSIMUM · ' + remaining
+    peak_end = meta.get('peak_end')
+    peak_start = meta.get('peak_start')
+    if all(isinstance(t, datetime.datetime) and t.utcoffset() is not None for t in (peak_start, peak_end)) and peak_end > peak_start:
+        if now >= peak_end:
+            return 'Po maksimum · ' + remaining
+        if now < peak_start:
+            return 'Max za ' + duration(peak_start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc)) + ' · Koniec za ' + duration(delta)
+    return detail + ' · ' + remaining
+
+
+def render_events(events, now=None):
+    events = [e for e in events if event_detail(e, now) is not None]
     if not events: return ''
-    ranked=sorted(events,key=lambda e:-event_kind(str(e[0]))[2]); name,detail=ranked[0][:2]
+    ranked=sorted(events,key=lambda e:-event_kind(str(e[0]))[2]); name=ranked[0][0]; detail=event_detail(ranked[0], now)
     kind,_,_=event_kind(name)
-    out='<div class="astro-primary">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+html_lib.escape(detail)+'</span></div></div>'
+    state=event_state(ranked[0], now)
+    out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+html_lib.escape(detail)+'</span></div></div>'
     groups={}
     for e in ranked[1:]:
         k,label,_=event_kind(e[0]); groups.setdefault(k,[label,0])[1]+=1
@@ -280,7 +327,7 @@ def build_html():
         allergy_html = '<div class="pollen-row">'+ui_icon("pollen")+'<div><b>Pyłki (ziaren/m³, indeks szac.):</b> '+ ' · '.join(items)+'</div></div>'
     astro_cls = "astro-txt centered" if not astro_evs else "astro-txt"
     astro_count = len(astro_evs)
-    astro_sub = render_events(astro_evs)
+    astro_sub = render_events(astro_evs, now)
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "—")
     retro_html = f'<div class="zretro">{", ".join(retro_l).replace(" (R)", "") } (R)</div>' if retro_l else ""
