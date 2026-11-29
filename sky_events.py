@@ -1,0 +1,184 @@
+"""Local visibility from fresh orbital elements and geometric ephemerides."""
+from datetime import timedelta, timezone
+import math
+
+import requests
+
+from lunar_conjunctions import minimum, windows
+
+
+def iss_events(now, observer_at, ephem, clouds):
+    response = requests.get(
+        "https://celestrak.org/NORAD/elements/gp.php",
+        params={"CATNR": 25544, "FORMAT": "TLE"}, timeout=(4, 8),
+    )
+    response.raise_for_status()
+    name, first, second = response.text.strip().splitlines()
+    if first[2:7] != "25544" or second[2:7] != "25544":
+        raise ValueError("Nieprawidłowy identyfikator ISS")
+    iss = ephem.readtle(name, first, second)
+    epoch = iss._epoch.datetime().replace(tzinfo=timezone.utc)
+    if abs(now - epoch) > timedelta(days=3):
+        raise ValueError("Nieaktualna orbita ISS")
+    origin = now.astimezone(timezone.utc)
+    start = origin - timedelta(minutes=15)
+
+    def state(seconds):
+        when = start + timedelta(seconds=seconds)
+        observer = observer_at(when)
+        iss.compute(observer)
+        sun = math.degrees(float(ephem.Sun(observer).alt))
+        altitude = math.degrees(float(iss.alt))
+        return (0, altitude-10, altitude-10, sun) if not iss.eclipsed else (9, 0, 0, sun)
+
+    end = 18*3600 + 900
+    for a, b in windows(state, 0, end, step=15):
+        begin, finish = (start+timedelta(seconds=x) for x in (a,b))
+        if finish <= origin:
+            continue
+        _, negative_alt = minimum(lambda x: (-state(x)[1]-10,), a, max(a, b-1))
+        cover = clouds(begin + (finish-begin)/2)
+        suffix = " · chmury" if cover is not None and cover >= 75 else ""
+        return [("ISS", f"{-negative_alt:.0f}°{suffix}",
+                 {"observation_start": begin, "observation_end": finish})]
+    return []
+
+
+def observable_window(start, end, predicate, step=60):
+    """Find the first visible subinterval, refining horizon crossings."""
+    if end <= start:
+        return None
+    previous = start
+    active = start if predicate(start) else None
+    while previous < end:
+        current = min(end, previous + timedelta(seconds=step))
+        visible = predicate(current)
+        if visible != (active is not None):
+            lo, hi = previous, current
+            while hi - lo > timedelta(seconds=1):
+                middle = lo + (hi-lo)/2
+                if predicate(middle) == visible:
+                    hi = middle
+                else:
+                    lo = middle
+            if active is not None:
+                return active, hi
+            active = hi
+        previous = current
+    return (active, end) if active is not None and active < end else None
+
+
+def geometric_events(now, lat, lon, observer_at, ephem, clouds):
+    import astronomy as a
+
+    now = now.astimezone(timezone.utc)
+    start, end = now - timedelta(days=1), now + timedelta(hours=18)
+    time = a.Time(start.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    site = a.Observer(lat, lon, 0)
+    events = []
+
+    def utc(value):
+        return value.Utc().replace(tzinfo=timezone.utc)
+
+    def above(body, when, minimum_alt=0):
+        return math.degrees(float(body(observer_at(when)).alt)) >= minimum_alt
+
+    def record(title, label, window, peak):
+        if not window or window[1] <= now or window[0] >= end:
+            return
+        begin, finish = window
+        if begin <= peak < finish:
+            label += f" · max {peak.astimezone(local_tz):%H:%M}"
+        cover = clouds(max(begin, now))
+        if cover is not None and cover >= 75:
+            label += " · chmury"
+        events.append((title, label, {"observation_start": begin, "observation_end": finish}))
+
+    from zoneinfo import ZoneInfo
+    local_tz = ZoneInfo("Europe/Warsaw")
+    lunar = a.SearchLunarEclipse(time)
+    peak = utc(lunar.peak)
+    if start <= peak <= end + timedelta(hours=6):
+        half = timedelta(minutes=lunar.sd_partial or lunar.sd_penum)
+        window = observable_window(max(start, peak-half), peak+half, lambda t: above(ephem.Moon,t))
+        labels = {a.EclipseKind.Total: "Całkowite", a.EclipseKind.Partial: "Częściowe",
+                  a.EclipseKind.Penumbral: "Półcieniowe"}
+        record("Zaćmienie Księżyca", labels[lunar.kind], window, peak)
+
+    # Solar eclipses only occur at new moon. Avoid searching distant local eclipses every run.
+    new = ephem.next_new_moon(start.replace(tzinfo=None)).datetime().replace(tzinfo=timezone.utc)
+    if new <= end + timedelta(hours=6):
+        solar = a.SearchLocalSolarEclipse(time, site)
+        peak = utc(solar.peak.time)
+        if start <= peak <= end + timedelta(hours=6):
+            window = observable_window(utc(solar.partial_begin.time), utc(solar.partial_end.time),
+                                       lambda t: above(ephem.Sun,t))
+            label = f"{solar.obscuration:.0%} · filtr słoneczny"
+            record("Zaćmienie Słońca", label, window, peak)
+    for body, planet in ((a.Body.Mercury, "Merkurego"), (a.Body.Venus, "Wenus")):
+        transit = a.SearchTransit(body, time)
+        peak = utc(transit.peak)
+        if start <= peak <= end + timedelta(hours=8):
+            window = observable_window(utc(transit.start), utc(transit.finish),
+                                       lambda t: above(ephem.Sun,t))
+            record("Tranzyt "+planet, "Filtr słoneczny", window, peak)
+
+    for name, title in (("Mars","Marsa"), ("Jupiter","Jowisza"), ("Saturn","Saturna"),
+                        ("Uranus","Urana"), ("Neptune","Neptuna")):
+        peak = utc(a.SearchRelativeLongitude(getattr(a.Body,name), 0, time))
+        if peak.astimezone(local_tz).date() != now.astimezone(local_tz).date():
+            continue
+        planet = getattr(ephem, name)
+        window = observable_window(now, now+timedelta(hours=24),
+                                   lambda t: above(planet,t,5) and not above(ephem.Sun,t,-6),
+                                   step=300)
+        observer = observer_at(peak)
+        mag = planet(observer).mag
+        record("Opozycja "+title, f"{mag:.1f} mag", window, peak)
+    return events
+
+
+# Selected annual maxima and radiants (degrees), IMO 2026/2027 calendars, Table 5.
+# ZHR is the published ideal rate. The dashboard displays the maximum date only.
+METEORS = [
+    ("Kwadrantydy", (1,3), (1,4), 230, 49, "80", "80+"),
+    ("Lirydy", (4,22), (4,23), 271, 34, "18", "18"),
+    ("Perseidy", (8,13), (8,13), 48, 58, "100", "110+"),
+    ("Orionidy", (10,21), (10,22), 95, 16, "20", "20"),
+    ("Leonidy", (11,17), (11,18), 152, 22, "15", "15+"),
+    ("Geminidy", (12,14), (12,14), 112, 33, "150", "150"),
+]
+
+
+def meteor_events(now, observer_at, ephem, clouds):
+    from datetime import date
+
+    if now.year not in (2026, 2027):
+        return []
+    result = []
+    for name, first, second, ra, dec, rate_first, rate_second in METEORS:
+        month, day = first if now.year == 2026 else second
+        peak = date(now.year, month, day)
+        if abs((now.date()-peak).days) > 2:
+            continue
+        radiant = ephem.FixedBody()
+        radiant._ra, radiant._dec = math.radians(ra), math.radians(dec)
+        radiant._epoch = ephem.J2000
+
+        def visible(when):
+            obs = observer_at(when)
+            radiant.compute(obs)
+            return float(radiant.alt) >= math.radians(15) and float(ephem.Sun(obs).alt) <= math.radians(-12)
+
+        start = now.astimezone(timezone.utc)
+        window = observable_window(start, start+timedelta(hours=18), visible, step=300)
+        if window:
+            begin, finish = window
+            cover = clouds(begin)
+            moon = ephem.Moon(observer_at(begin))
+            suffix = " · chmury" if cover is not None and cover >= 75 else (
+                " · jasny Księżyc" if moon.phase >= 60 and float(moon.alt) > 0 else "")
+            rate = rate_first if now.year == 2026 else rate_second
+            result.append((name, f"ZHR {rate} · max {peak:%d.%m}"+suffix,
+                           {"observation_start": begin, "observation_end": finish}))
+    return result

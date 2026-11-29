@@ -2,3 +2,5 @@ requests
 Pillow
 ephem
 beautifulsoup4
+
+astronomy-engine==2.1.19

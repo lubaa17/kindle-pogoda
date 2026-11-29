@@ -5,13 +5,19 @@ import io
 import math
 import base64
 import subprocess
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import datetime
+from calendar_pl import names_for, occasions
+from device_readings import device_readings
+from transit import departure_board
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
-    get_astro_and_zodiac, get_mzk_live, get_aurora_and_events
+    get_astro_and_zodiac, get_aurora_and_events
 )
 
 def event_kind(name):
@@ -67,7 +73,7 @@ def event_detail(event, now):
         minutes = max(1, math.ceil(delta.total_seconds()/60))
         h, m = divmod(minutes, 60)
         return ' '.join(([f'{h}h'] if h else []) + ([f'{m}m'] if m else []))
-    if 'closest_visible' in meta:
+    if 'observation_start' in meta and 'peak_start' not in meta:
         start = meta['observation_start']
         if now < start:
             return detail + ' · za ' + duration(start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc))
@@ -249,7 +255,9 @@ def build_html():
     hourly = w.get("hourly", {})
     daily = w.get("daily", {})
 
-    t_now = curr.get("temperature_2m")
+    readings, battery_reading = device_readings(now)
+    outdoor, _ = readings.get("outdoor", (None, None))
+    t_now = outdoor if outdoor is not None else curr.get("temperature_2m")
     feels = curr.get("apparent_temperature")
     hum = curr.get("relative_humidity_2m")
     wind = curr.get("wind_speed_10m")
@@ -262,12 +270,14 @@ def build_html():
     p_arr = "—" if None in (press,p_prev) else "↗" if press > p_prev + 1 else "↘" if press < p_prev - 1 else "→"
 
     aq_lbl, pm25, pollen, biomet = fetch_air_pollen_biomet(press, p_prev, wind, wmo)
+    if outdoor is not None:
+        w["temperature_source"] = "Tuya"
     print(f"Pogoda: {w.get('source')}, temperatura: {w.get('temperature_source')}, powietrze: {aq_lbl}, PM2.5: {pm25}")
     air_text = "Brak danych" if pm25 is None else next((label for limit,label in [(13,"Bardzo czyste"),(35,"Czyste"),(55,"Umiarkowane"),(75,"Zanieczyszczone"),(110,"Silnie zanieczyszczone")] if pm25 <= limit), "Bardzo silnie zanieczyszczone")
     bio_txt, _ = biomet
     bio_ico = "" if bio_txt == "Brak danych" else ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
     illum, waxing, m_phase, z_title, retro_l, m_sign = get_astro_and_zodiac(now)
-    astro_evs = get_aurora_and_events(now)
+    astro_evs = get_aurora_and_events(now, hourly)
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -297,7 +307,7 @@ def build_html():
     for i in range(5):
         if h_prec[i] is not None and h_prec[i] > 0:
             bh = min(28, max(4, int(h_prec[i] * 12)))
-            hc = h_codes[i]
+            hc = nth(hourly.get('precipitation_code', ()), off+i+1, h_codes[i])
             cls = "bar-snow" if hc in (71,73,75,77,85,86) else ("bar-sleet" if hc == 68 else "bar-rain" if hc in (51,53,55,56,57,61,63,65,66,67,80,81,82) else "bar-unknown")
             bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-9}px;height:{bh}px"></div>'
 
@@ -337,23 +347,44 @@ def build_html():
     z_name_txt = nth(z_parts, 1, "—")
     retro_html = f'<div class="zretro">{", ".join(retro_l).replace(" (R)", "") } (R)</div>' if retro_l else ""
 
-    mzk_day, trams, sn_l, ko_l = get_mzk_live(now)
-    sn_l = sorted(sn_l, key=lambda x: nth(x, 1, ""))
-    ko_l = sorted(ko_l, key=lambda x: nth(x, 1, ""))
-    tram_txt = " &bull; ".join(trams) if trams else "Brak kursów nocnych"
-    sn_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in sn_l) or "Brak kursów"
-    ko_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in ko_l) or "Brak kursów"
+    groups, unavailable, notice = departure_board(now)
+    mzk_labels = (("tram", "Chełmińska (L2 → Tarpno)"),
+                  ("bus", "Śniadeckich"), ("bus", "Korczaka - Wysp."))
+    mzk_parts = []
+    for i, ((icon, label), departures, missing) in enumerate(zip(mzk_labels, groups, unavailable), 1):
+        if not departures and not missing:
+            continue
+        times = []
+        limit = 4 if i == 1 else 3
+        for when, line, direction in departures[:limit]:
+            times.append(f'<span class="badge">L{line}</span> <b>{when.astimezone(now.tzinfo):%H:%M}</b>'
+                         + (f'→{html_lib.escape(direction[:5])}' if i != 1 else ""))
+        if len(departures) > limit:
+            times.append("…")
+        if missing:
+            times.append("Brak części danych" if times else "Brak danych")
+        if times:
+            mzk_parts.append(f'<div class="mzk-c{i}">{ui_icon(icon)} <b>{label}</b><br>{" ".join(times)}</div>')
+    if notice:
+        mzk_parts.append('<div>Sprawdź komunikaty MZK</div>')
+    mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
+    rooms_size = ' style="height:290px"' if not mzk_parts else ''
 
-    s_t, s_h = nth(DEFAULT_SALON, 0), nth(DEFAULT_SALON, 1)
-    sy_t, sy_h = nth(DEFAULT_SYPIALNIA, 0), nth(DEFAULT_SYPIALNIA, 1)
-    dz_t, dz_h = nth(DEFAULT_DZIECKO, 0), nth(DEFAULT_DZIECKO, 1)
+    def room(key, default):
+        if key not in readings:
+            return default
+        temp, humidity = readings[key]
+        return fmt(temp, "°C", 1), fmt(humidity, "%")
+
+    s_t, s_h = room("living", DEFAULT_SALON)
+    sy_t, sy_h = room("bedroom", DEFAULT_SYPIALNIA)
+    dz_t, dz_h = room("child", DEFAULT_DZIECKO)
 
     dni_f = ("Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela")
     mies = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
-    im = IMIENINY_SAMPLE.get((now.month, now.day), "")
-    sp = SPECIAL_DAYS.get((now.month, now.day), "")
-    if (now.month, now.day) == (8, 15):
-        sp = "Wniebowzięcie Najświętszej Maryi Panny / Święto Wojska Polskiego"
+    im = IMIENINY_SAMPLE.get((now.month, now.day)) or names_for(now.date())
+    from data_providers import ephem
+    sp = occasions(now, SPECIAL_DAYS, ephem)
     top_date = f"{dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year}"
     short_date = f"{dni_s[now.weekday()].title()}, {now:%d.%m.%Y}"
     top_parts = [(top_date, short_date), (f"Akt. {now:%H:%M}", f"Akt. {now:%H:%M}")]
@@ -366,10 +397,7 @@ def build_html():
         top_parts.append((sp, short_sp))
     top_txt = "".join(f'<span class="top-info" data-short="{html_lib.escape(short, quote=True)}">{html_lib.escape(full)}</span>' for full, short in top_parts)
 
-    try:
-        bat_pct = int(os.getenv("KINDLE_BAT", ""))
-        if not 0 <= bat_pct <= 100: raise ValueError()
-    except ValueError: bat_pct = None
+    bat_pct = battery_reading
 
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
     <div class="top">
@@ -398,7 +426,7 @@ def build_html():
       <div class="right-col">
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
         <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
-        <div class="rooms">
+        <div class="rooms"{rooms_size}>
           <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
           <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
           <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
@@ -406,11 +434,7 @@ def build_html():
         </div>
       </div>
     </div>
-    <div class="mzk">
-      <div class="mzk-c1">{ui_icon('tram')} <b>Chełmińska (L2 → Tarpno) [{mzk_day}, arch.]:</b><br><b>{tram_txt}</b></div>
-      <div class="mzk-c2">{ui_icon('bus')} <b>Śniadeckich:</b><br>{sn_txt}</div>
-      <div class="mzk-c3">{ui_icon('bus')} <b>Korczaka - Wysp.:</b><br>{ko_txt}</div>
-    </div><script>
+    {mzk_html}<script>
     (() => {{
       const hero = document.querySelector('.hero-icon svg');
       if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
@@ -438,13 +462,28 @@ def build_html():
     with open("dashboard.html", "w", encoding="utf-8") as f:
         f.write(html)
 
+def render_png():
+    browser = os.getenv("CHROMIUM_BIN") or next(
+        (path for name in ("google-chrome", "chromium", "chromium-browser")
+         if (path := shutil.which(name))), None)
+    if browser is None:
+        raise RuntimeError("Brak Chromium lub Chrome")
+    dashboard = Path("dashboard.html").resolve().as_uri()
+    with TemporaryDirectory(dir=".") as scratch:
+        raw = Path(scratch, "raw.png").resolve()
+        subprocess.run([browser, "--headless", "--no-sandbox", "--disable-gpu",
+                        "--hide-scrollbars", "--window-size=800,600",
+                        f"--screenshot={raw}", dashboard], check=True, timeout=60)
+        with Image.open(raw) as image:
+            if image.size != (800, 600):
+                raise ValueError(f"Nieprawidłowy wymiar obrazu: {image.size}")
+            gray = image.convert("L").point([round(i/17)*17 for i in range(256)])
+            pending = raw.with_name("weather.png")
+            gray.save(pending)
+            pending.replace("weather.png")
+
+
 if __name__ == "__main__":
     build_html()
-    cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-    try:
-        subprocess.run(cmd, check=True, timeout=60)
-    except Exception:
-        cmd = [__import__("shutil").which("chromium") or __import__("shutil").which("google-chrome") or "chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-        subprocess.run(cmd, check=True, timeout=60)
-    Image.open("raw.png").convert("L").point([round(i/17)*17 for i in range(256)]).save("weather.png")
+    render_png()
     print("Gotowe!")

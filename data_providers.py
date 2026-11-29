@@ -21,8 +21,6 @@ DEFAULT_SALON = ("—", "—")
 DEFAULT_SYPIALNIA = ("—", "—")
 DEFAULT_DZIECKO = ("—", "—")
 
-MZK_URLS = {"tramwaj_2": "", "sniadeckich": "", "korczaka": ""}
-
 SPECIAL_DAYS = {
     (1, 1): "Nowy Rok", (1, 6): "Trzech Króli", (1, 21): "Dzień Babci", (1, 22): "Dzień Dziadka",
     (2, 9): "Dzień Pizzy", (2, 14): "Walentynki", (2, 17): "Dzień Kota",
@@ -89,6 +87,7 @@ def open_meteo(now):
     base=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
     idx=times.index(base)
     for k in HOURLY: out['hourly'][k]=[number(nth(h.get(k,[]),idx+i)) for i in range(12)]
+    out['hourly']['precipitation_code'] = [number(nth(h.get('weather_code', []), idx+i-1)) for i in range(12)]
     out['pressure_previous']=number(nth(h.get('pressure_msl',[]),idx-3)) if idx>=3 else None
     for d in range(7):
         day=now.date()+datetime.timedelta(days=d)
@@ -178,7 +177,7 @@ def fetch_weather(now):
         old,age=read_cache(now)
         if old:
             # Only current model values; never reuse misaligned forecast arrays.
-            out['current']=old['current']; out['source']=out['temperature_source']=f"{old['source']} {age}m"
+            out['current']=old['current']; out['source']=out['temperature_source']=f"{old['source']} cache {age}m"
     out['parameter_sources']={k:out['source'] for k in CURRENT}
     try:
         for k,(v,source) in imgw(now).items():
@@ -209,7 +208,12 @@ def gios_air(now):
         sensors=get_json(root+'/station/sensors/'+str(sid),params={'size':100})
         for sensor in sensors.get('Lista stanowisk pomiarowych dla podanej stacji',[]):
             if sensor.get('Wskaźnik - kod')!='PM2.5': continue
-            data=get_json(root+'/data/getData/'+str(sensor['Identyfikator stanowiska']),params={'size':24})
+            try:
+                data=get_json(root+'/data/getData/'+str(sensor['Identyfikator stanowiska']),params={'size':24})
+            except requests.HTTPError as exc:
+                if exc.response is not None and exc.response.status_code == 400:
+                    continue  # Manual stations do not publish an hourly feed.
+                raise
             for entry in data.get('Lista danych pomiarowych',[]):
                 v=number(entry.get('Wartość'))
                 try: age=(now-stamp(entry['Data'],TZ)).total_seconds()
@@ -275,21 +279,6 @@ def get_astro_and_zodiac(now):
         if ((math.degrees(ephem.Ecliptic(pc(obs)).lon) - math.degrees(ephem.Ecliptic(pc(prev)).lon) + 180) % 360 - 180) < 0:
             retro.append(f"{ps} {pn} (R)")
     return illum, waxing, phase, f"{z_sym} {z_name}", retro, f"☽ w {m_sign}"
-def get_mzk_live(now):
-    now_hhmm = now.strftime("%H:%M")
-    y, m, d = now.year, now.month, now.day
-    fixed = {(1,1),(1,6),(5,1),(5,3),(8,15),(11,1),(11,11),(12,24),(12,25),(12,26)}
-    day_key, day_lbl = ("swieto", "Święto") if ((m, d) in fixed or now.weekday() == 6) else (("sobota", "Sobota") if now.weekday() == 5 else ("roboczy", "Roboczy"))
-    fb_tram = {
-        "roboczy": ("05:05","05:25","05:45","06:05","06:25","06:45","07:05","15:05","15:25","15:45","16:05","16:25","16:45","17:15","18:15","19:15","20:15","21:15","22:35"),
-        "sobota": ("06:10","06:40","07:10","08:10","09:10","10:10","11:10","12:10","13:10","14:10","15:10","16:10","16:40","17:40","18:40","19:40","20:40","21:40","22:10"),
-        "swieto": ("07:10","07:40","08:40","09:40","10:40","11:40","12:40","13:40","14:40","15:40","16:10","16:40","17:40","18:40","19:40","20:40","21:40","22:10"),
-    }
-    trams = [t for t in fb_tram[day_key] if t >= now_hhmm][:3]
-    sn = [("12", t, "Tarpno") for t in ("06:15","07:15","08:15","12:15","14:15","16:04","16:34","18:15","20:15") if t >= now_hhmm][:1] + [("14", t, "Al. 23 St.") for t in ("06:40","07:40","09:40","13:40","15:40","16:12","16:42","19:40") if t >= now_hhmm][:1]
-    ko = [("17", t, "Tarpno") for t in ("06:20","07:20","08:20","10:20","12:20","14:20","16:08","16:38","18:20","20:20") if t >= now_hhmm][:2]
-    return day_lbl, trams, sn, ko
-
 def _astro_window(now, predicate, hours=18):
     """Sample local geometry at 10-minute intervals; return first future window."""
     step = datetime.timedelta(minutes=10)
@@ -312,36 +301,56 @@ def _window_label(now, window):
     return ('za ' if start > now else 'poz. ') + ' '.join(parts)
 
 
-def get_aurora_and_events(now):
+def get_aurora_and_events(now, hourly=None):
     evs = []
+    hourly = hourly or {}
+    cloud_by_hour = {}
+    for value, cover in zip(hourly.get("time", ()), hourly.get("cloud_cover", ())):
+        if cover is not None:
+            cloud_by_hour[stamp(value).astimezone(UTC)] = cover
+
+    def clouds(when):
+        hour = when.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        return cloud_by_hour.get(hour)
+
+    def cloud_note(when):
+        cover = clouds(when)
+        return " · chmury" if cover is not None and cover >= 75 else ""
+
     def observer(t):
         o = ephem.Observer(); o.lat, o.lon = str(LAT), str(LON)
         o.date = t.astimezone(datetime.timezone.utc).replace(tzinfo=None)
         return o
     def sun_alt(t): return math.degrees(float(ephem.Sun(observer(t)).alt))
-    dark = _astro_window(now, lambda t: sun_alt(t) <= -12) if ephem else None
+    origin = now.astimezone(UTC)
+    dark = _astro_window(origin, lambda t: sun_alt(t) <= -12) if ephem else None
     try:
-        rows = requests.get("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json", timeout=8).json()
-        stamp = datetime.datetime.fromisoformat(rows[-1][0].replace('Z','+00:00'))
-        if stamp.tzinfo is None: stamp = stamp.replace(tzinfo=datetime.timezone.utc)
-        age = (now-stamp).total_seconds()
+        rows = get_json("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json")
+        observed = stamp(rows[-1][0])
+        age = (now-observed).total_seconds()
         kp = float(rows[-1][1])
         if 0 <= age <= 4*3600 and kp >= 6 and dark:
-            evs.append(("Możliwa zorza", f"Kp {kp:.1f} · ciemność {_window_label(now,dark)}"))
+            evs.append(("Możliwa zorza", f"Kp {kp:.1f} · G{min(5,int(kp)-4)} · {_window_label(origin,dark)}"+cloud_note(dark[0])))
     except Exception:
         pass
-    showers = (("Kwadrantydy",(1,1),(1,5),110),("Lirydy",(4,21),(4,24),18),("Perseidy",(8,11),(8,14),100),("Orionidy",(10,20),(10,23),20),("Leonidy",(11,16),(11,19),15),("Geminidy",(12,12),(12,15),120))
-    if dark:
-        for name, start, end, zhr in showers:
-            if start <= (dark[0].month,dark[0].day) <= end:
-                evs.append((name, f"ZHR ~{zhr} · {_window_label(now,dark)}"))
     if ephem:
-        nlc = _astro_window(now, lambda t: (5,15) <= (t.month,t.day) <= (8,15) and -16 <= sun_alt(t) <= -6)
+        nlc = _astro_window(origin, lambda t: (5,15) <= (t.astimezone(TZ).month,t.astimezone(TZ).day) <= (8,15) and -16 <= sun_alt(t) <= -6)
         if nlc:
-            evs.append(("Możliwe obłoki srebrzyste", _window_label(now,nlc)))
+            evs.append(("Możliwe obłoki srebrzyste", _window_label(origin,nlc)+cloud_note(nlc[0])))
         from lunar_conjunctions import moon_events
         try:
-            evs.extend(moon_events(now, LAT, LON, ephem))
+            for name, label, meta in moon_events(now, LAT, LON, ephem):
+                evs.append((name, label+cloud_note(meta["closest_visible"]), meta))
         except Exception as exc:
             print(f"Astronomia: koniunkcje niedostępne: {exc}")
+        from sky_events import geometric_events, iss_events, meteor_events
+        evs.extend(meteor_events(now, observer, ephem, clouds))
+        try:
+            evs.extend(geometric_events(now, LAT, LON, observer, ephem, clouds))
+        except (ImportError, ValueError, RuntimeError) as exc:
+            print(f"Efemerydy planet i zaćmień: {exc}")
+        try:
+            evs.extend(iss_events(now, observer, ephem, clouds))
+        except (requests.RequestException, ValueError) as exc:
+            print(f"ISS: {exc}")
     return evs

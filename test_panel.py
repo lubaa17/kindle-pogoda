@@ -18,8 +18,8 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  pollen=d.pollen_index({'alder_pollen':120,'birch_pollen':85,'grass_pollen':30,'mugwort_pollen':20,'ragweed_pollen':18,'olive_pollen':5}) if load==2 else []
  s.fetch_air_pollen_biomet=lambda *a:('TEST',150 if load else 5,pollen,('Niekorzystny' if load else 'Korzystny',''))
  i,wa,name=phase;s.get_astro_and_zodiac=lambda n:(i,wa,f'{name} • {i}%','♌ '+z,['☿ Merkury (R)','♀ Wenus (R)','♂ Mars (R)'] if load==2 else [],'☽ w Skorpionie')
- s.get_aurora_and_events=lambda n:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
- s.get_mzk_live=lambda n:('Święto',['18:40','19:40','20:40'] if load else [],[('12','18:15','Tarpno')] if load else [],[])
+ s.get_aurora_and_events=lambda n,hourly=None:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
+ s.departure_board=lambda n: (([( (n,"2","Tarpno"))] if load else [], [(n,"12","Poniatowskiego")] if load else [], []), [False]*3, False)
  s.DEFAULT_SALON=('24°C','65%') if load else ('—','—');s.DEFAULT_SYPIALNIA=s.DEFAULT_DZIECKO=s.DEFAULT_SALON
  os.environ['KINDLE_BAT']='8' if load==2 else '100';s.build_html()
  page=Path('dashboard.html').read_text().replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')

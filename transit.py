@@ -1,0 +1,226 @@
+"""Scheduled departures from the Grudziądz transport department's PDF tables."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time, timedelta, timezone
+import logging
+from email.utils import parsedate_to_datetime
+from xml.etree import ElementTree
+import re
+import subprocess
+from urllib.parse import urljoin, urlsplit
+
+from bs4 import BeautifulSoup
+import requests
+
+from calendar_pl import public_holiday
+
+ROOT = "https://transport.grudziadz.pl"
+SCHEDULE = ROOT + "/rozklady-jazdy-2/"
+# The page index is zero-based. Letters index the timetable's route variants.
+LINES = {
+    "2": (0, 0, "Chełmińska / Kraszewskiego", "Tarpno", {"A": "Dworzec Kolejowy", "B": "Tarpno"}),
+    "12": (1, 0, "Śniadeckich", "Poniatowskiego", {}),
+    "4": (2, 0, "Korczaka / Wyspiańskiego", "Lipowa", {"A": "Lipowa", "B": "Lipowa"}),
+    "10": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {"A": "Tarpno", "B": "Tarpno", "C": "Dębowa", "D": "Dębowa"}),
+    "16": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {}),
+    "19": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "al. 23 Stycznia", "B": "Poniatowskiego", "C": "al. 23 Stycznia", "X": "Poniatowskiego"}),
+    "21": (2, 0, "Korczaka / Wyspiańskiego", "Szpital", dict.fromkeys("ABCD", "Przychodnie")),
+    "N": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "Poniatowskiego"}),
+}
+MONTHS = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split()
+
+
+def get(url):
+    target = urlsplit(url)
+    if target.scheme != "https" or target.netloc != urlsplit(ROOT).netloc:
+        raise ValueError("Nieznany host MZK")
+    r = requests.get(url, timeout=(5, 10), allow_redirects=False)
+    if r.status_code != 200:
+        raise ValueError(f"HTTP {r.status_code}")
+    return r
+
+
+def versions(page):
+    result = {}
+    for box in page.select(".elementor-icon-box-content"):
+        link = box.select_one("h3 a[href]")
+        if not link:
+            continue
+        label = link.get_text(strip=True)
+        match = re.fullmatch(r"Linia (?:(?:nr|nocna|sezonowa) )?([\dNR]+)", label, re.I)
+        if not match or match[1].upper() not in {*LINES, "R"}:
+            continue
+        note = box.get_text(" ", strip=True).lower()
+        url = urljoin(ROOT, link["href"])
+        season = re.search(r"od (\d{1,2}) (\w+) do (\d{1,2}) (\w+) (\d{4})", note)
+        dates = re.findall(r"(\d{1,2}) (" + "|".join(MONTHS) + r") (\d{4})", note)
+        if season:
+            a, b, c, d, y = season.groups()
+            dates = [(a, b, y), (c, d, y)]
+        if dates:
+            interval = [datetime(int(y), MONTHS.index(m)+1, int(d)).date() for d, m, y in dates]
+        else:
+            dated = re.search(r"-(\d{2}-\d{2}-\d{4})", url)
+            if not dated:
+                continue
+            interval = [datetime.strptime(dated[1], "%d-%m-%Y").date()]
+        result.setdefault(match[1].upper(), []).append((interval[0], interval[-1] if len(interval)>1 else None, url))
+    return result
+
+
+def day_index(day):
+    return 2 if day.weekday() == 6 or public_holiday(day) else 1 if day.weekday() == 5 else 0
+
+
+def next_update(now):
+    utc = now.astimezone(timezone.utc)
+    midnight = datetime.combine(utc.date(), time(), timezone.utc)
+    return next(midnight + timedelta(days=d, hours=h, minutes=m)
+                for d in (0, 1) for h in range(4, 23) for m in (25, 55)
+                if midnight + timedelta(days=d, hours=h, minutes=m) > utc)
+
+
+def parse_pdf(layout, bbox, line):
+    _, page, stop, direction, variants = LINES[line]
+    body = re.split(r"^ *TRASA I (?:ŚREDNI|MINIMALNY) CZAS PRZEJAZDU", layout,
+                    flags=re.I | re.M)[page+1]
+    stop_row = re.search(r"^ +"+re.escape(stop)+r" +((?:[\d-]+ +)*[\d-]+)", body, re.M)
+    offsets = stop_row[1].split()[:1+len(variants)-("X" in variants)] if stop_row else []
+    if line == "12" and re.search(r"^ +Śniadeckich *$", body, re.M):
+        offsets = ["2"]  # PDF places the first three offsets on separate lines.
+    if not offsets:
+        raise ValueError("Brak potwierdzenia przystanku")
+    hours = [22,23,0,2,3,4] if line == "N" else list(range(4,24))
+    words = []
+    for i, pdf_page in enumerate(ElementTree.fromstring(bbox).findall(".//{*}page")):
+        for word in pdf_page.findall(".//{*}word"):
+            x1, x2, y1 = (float(word.attrib[key]) for key in ("xMin", "xMax", "yMin"))
+            words.append((y1+i*2000, x1, (x1+x2)/2, word.text or ""))
+    rows = []
+    for word in sorted(words):
+        if not rows or word[0] - rows[-1][0][0] > 1.8:
+            rows.append([])
+        rows[-1].append(word)
+    headers = []
+    expected = [f"{h:02d}" for h in hours]
+    for row in rows:
+        row = sorted(row, key=lambda w: w[1])
+        tokens = [w[3] for w in row]
+        for i in range(len(tokens)-len(hours)+1):
+            if tokens[i:i+len(hours)] == expected:
+                headers.append((row[i][0], [w[2] for w in row[i:i+len(hours)]]))
+    if len(headers) < 3*(page+1):
+        raise ValueError("Nieobsługiwany układ godzin")
+    days = []
+    for idx in range(page*3, page*3+3):
+        y, columns = headers[idx]
+        end = headers[idx+1][0] if idx+1 < len(headers) else y+100
+        trips = set()
+        for row in rows:
+            if not y+5 < row[0][0] < min(end-3, y+100):
+                continue
+            table = [w for w in row if columns[0]-7 <= w[2] <= columns[-1]+7]
+            if not table:
+                continue
+            if any(not re.fullmatch(r"[0-5]\d[A-Z]?(?:[0-5]\d[A-Z]?)*", w[3]) for w in table):
+                break
+            for _, left, center, token in table:
+                matches = list(re.finditer(r"([0-5]\d)([A-Z]?)", token))
+                for i, match in enumerate(matches):
+                    position = center if len(matches)==1 else left+5+i*16
+                    col = min(range(len(columns)), key=lambda n: abs(columns[n]-position))
+                    if abs(columns[col]-position) > 7:
+                        raise ValueError("Niejasna kolumna godzin")
+                    suffix = match[2]
+                    variant = ord(suffix)-ord("A")+1 if suffix else 0
+                    if line=="19" and suffix=="X" and offsets==["18","18","23","23"]:
+                        offset = "12"  # Start at Szosa Toruńska / Magazynowa (6).
+                    elif (not suffix or suffix in variants) and variant < len(offsets):
+                        offset = offsets[variant]
+                    else:
+                        raise ValueError(f"Niepotwierdzony wariant {suffix}")
+                    if offset != "-":
+                        trips.add((hours[col]*60 + int(match[1]) + int(offset),
+                                   variants.get(suffix, direction)))
+        days.append(sorted(trips))
+    if not any(days):
+        raise ValueError("Pusta tabela")
+    return days
+
+
+def read_line(url, line):
+    pdf = get(url).content
+    texts = [subprocess.run(["pdftotext", mode, "-enc", "UTF-8", "-", "-"],
+                            input=pdf, capture_output=True, timeout=8, check=True).stdout.decode()
+             for mode in ("-layout", "-bbox-layout")]
+    return parse_pdf(*texts, line)
+
+
+def recent_notices(now):
+    feed = ElementTree.fromstring(get(ROOT+"/feed/").content)
+    relevant = []
+    for item in feed.findall("./channel/item"):
+        title = item.findtext("title", "")
+        published = parsedate_to_datetime(item.findtext("pubDate"))
+        if timedelta() <= now - published < timedelta(days=7) and re.search(
+                r"objazd|remont|zamkni|zmian|utrudn", title, re.I):
+            relevant.append(title)
+    return relevant
+
+
+def departure_board(now):
+    end = next_update(now)
+    current = now.astimezone(timezone.utc)
+    short_end = min(end, current + timedelta(minutes=30))
+    result = [[], [], []]
+    unavailable = [False, False, False]
+    try:
+        index = versions(BeautifulSoup(get(SCHEDULE).content, "html.parser"))
+        if not index:
+            raise ValueError("Brak indeksu rozkładów")
+    except (ValueError, requests.RequestException) as exc:
+        logging.warning("Indeks MZK: %s", exc)
+        return result, [True, True, True], True
+    try:
+        notices = recent_notices(now)
+    except (ElementTree.ParseError, TypeError, ValueError, requests.RequestException) as exc:
+        logging.warning("Komunikaty MZK: %s", exc)
+        notices = ["Brak weryfikacji komunikatów"]
+    for title in notices:
+        logging.info("Komunikat MZK do sprawdzenia: %s", title)
+    first = now.date() - timedelta(days=1)
+    last = end.astimezone(now.tzinfo).date()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        scans = {}
+        active = []
+        for line, (group, *_) in LINES.items():
+            for n in range((last - first).days + 1):
+                day = first + timedelta(days=n)
+                candidates = [v for v in index.get(line, []) if v[0] <= day and (v[1] is None or day <= v[1])]
+                if not candidates:
+                    if day >= now.date():
+                        unavailable[group] = True
+                    continue
+                url = max(candidates)[2]
+                if (url, line) not in scans:
+                    scans[url, line] = pool.submit(read_line, url, line)
+                active.append((line, group, day, scans[url, line]))
+        for line, group, day, scan in active:
+            try:
+                rows = scan.result()[day_index(day)]
+                for offset, headsign in rows:
+                    if line == "2" and headsign != "Tarpno":
+                        continue
+                    wall = datetime.combine(day, time()) + timedelta(minutes=offset)
+                    departure = wall.replace(tzinfo=now.tzinfo).astimezone(timezone.utc)
+                    if departure.astimezone(now.tzinfo).replace(tzinfo=None) != wall:
+                        unavailable[group] = True
+                        continue
+                    if current <= departure < (end if line == "N" else short_end):
+                        result[group].append((departure, line, headsign))
+            except (ValueError, OSError, IndexError, ElementTree.ParseError,
+                    requests.RequestException, subprocess.SubprocessError) as exc:
+                logging.warning("Rozkład linii %s: %s", line, exc)
+                unavailable[group] = True
+    if any(start <= now.date() <= (stop or start) for start, stop, _ in index.get("R", [])):
+        unavailable[2] = True
+    return [sorted(set(group)) for group in result], unavailable, bool(notices)
