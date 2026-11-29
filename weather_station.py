@@ -231,8 +231,24 @@ def build_html():
 {ui_icon('bus')} Korczaka - Wysp.:
 {ko_txt}
 """
-with open("dashboard.html", "w", encoding="utf-8") as f:
-f.write(html)
+    with open("dashboard.html", "w", encoding="utf-8") as f:
+        f.write(html)
+
+if __name__ == "__main__":
+    build_html()
+    cmd = [
+        "chromium-browser", "--headless", "--no-sandbox",
+        "--disable-gpu", "--window-size=800,600",
+        "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"
+    ]
+    try:
+        subprocess.run(cmd, check=True)
+    except Exception:
+        cmd = "chromium"
+        subprocess.run(cmd, check=True)
+    Image.open("raw.png").convert("L").save("weather.png")
+    print("Gotowe!")
+
 if name == "main":
 build_html()
 cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
