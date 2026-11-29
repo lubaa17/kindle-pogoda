@@ -172,7 +172,8 @@ def get_astro_and_zodiac(now):
     prev = ephem.Observer()
     prev.date = (now_utc - datetime.timedelta(hours=12)).strftime("%Y/%m/%d %H:%M:%S")
     waxing = moon.phase > ephem.Moon(prev).phase
-        if illum >= 97:
+       waxing = moon.phase > ephem.Moon(prev).phase
+    if illum >= 97:
         phase = f"Pełnia • {illum}%"
     elif illum <= 3:
         phase = f"Nów • {illum}%"
