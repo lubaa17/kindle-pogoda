@@ -81,6 +81,8 @@ def weather_svg(code, temp_c=15, size=60):
         if fx:
             fx = f'<g transform="translate(-5 1) scale(1.15 .85)">{fx}</g>'
     body = sun if code == 0 else ((psun + cloud) if code in (1, 2) else (cloud + fx))
+    if size == 192:
+        body = re.sub(r'stroke-width="([0-9.]+)"', lambda m: f'stroke-width="{float(m[1])*0.82:.3f}"', body)
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
 def realistic_moon_img(illum, waxing, size=82):
@@ -91,35 +93,31 @@ def realistic_moon_img(illum, waxing, size=82):
     source = root / '.github' / 'moon.png'
     if not source.exists():
         source = root / 'moon.png'
-    S = size * 4
-    c = (S - 1) / 2
-    r = c - 4
-    rim = 4 * 4
-    # Crop inside the existing black outline of the supplied 134x132 image.
     if not source.exists():
         return '<span>Brak obrazu Księżyca</span>'
-    texture = Image.open(source).convert('L').crop((15, 12, 126, 123))
-    texture = ImageOps.autocontrast(texture, cutoff=1).resize((S, S), Image.Resampling.LANCZOS)
-    im = Image.new('RGBA', (S, S))
+    # Original rim bounds, measured on the supplied 134 x 132 image.
+    # Scale coordinates proportionally if the same asset is resized.
+    im = Image.open(source).convert('RGBA')
+    cx, cy = 70 * im.width / 134, 66 * im.height / 132
+    rx, ry = 59 * im.width / 134, 59 * im.height / 132
     px = im.load()
     f = max(0, min(1, illum / 100))
     sz = 2*f - 1
     sx = math.sqrt(max(0, 1-sz*sz)) * (1 if waxing else -1)
-    for y in range(S):
-        for x in range(S):
-            dx, dy = (x-c)/r, (y-c)/r
+    for y in range(im.height):
+        for x in range(im.width):
+            dx, dy = (x-cx)/rx, (y-cy)/ry
             q = dx*dx + dy*dy
-            if q > 1:
-                continue
-            if math.sqrt(q) > 1-rim/r:
-                v = 12
-            else:
-                z = math.sqrt(max(0, 1-q))
-                light = dx*sx + z*sz
-                t = texture.getpixel((x,y))
-                v = round(14 + (t*0.82+35-14)*max(0, min(1, light*8))**0.45)
-            px[x,y] = (v,v,v,255)
-    im = im.resize((size,size), Image.Resampling.LANCZOS)
+            alpha = round(255 * max(0, min(1, (1-math.sqrt(q))*min(rx,ry)+0.5)))
+            red, green, blue, old_alpha = px[x,y]
+            if q < 1 and f < 1 and (f == 0 or dx*sx + math.sqrt(max(0,1-q))*sz < 0):
+                red = green = blue = round(12 + red*0.08)
+            px[x,y] = (red,green,blue,min(alpha,old_alpha))
+    im = im.crop((math.floor(cx-rx-1), math.floor(cy-ry-1), math.ceil(cx+rx+1), math.ceil(cy+ry+1)))
+    im = ImageOps.contain(im, (size,size), Image.Resampling.LANCZOS)
+    square = Image.new('RGBA',(size,size))
+    square.paste(im,((size-im.width)//2,(size-im.height)//2))
+    im = square
     buf = io.BytesIO()
     im.save(buf, format='PNG')
     b64 = base64.b64encode(buf.getvalue()).decode('ascii')
@@ -150,6 +148,7 @@ def zodiac_art(name):
 
 def ui_icon(name):
     d = {
+        "pollen": '<g fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12 C3 13 2 7 7 6 C5 0 12 0 13 5 C18 1 22 7 17 10 C22 15 15 18 12 13 C8 19 3 15 10 12 Z M12 14 V22 M12 20 L7 17"/><circle cx="12" cy="9" r="2"/><circle cx="21" cy="3" r="0.7"/><circle cx="22" cy="16" r="0.7"/></g>',
         "gauge": '<g fill="none" stroke="#111" stroke-width="1.8"><path d="M3 18 A10 10 0 1 1 21 18 Z M12 14 L17 7"/><circle cx="12" cy="14" r="1"/></g>',
         "drop": '<path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/>',
         "wind": '<path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
@@ -278,7 +277,7 @@ def build_html():
     allergy_html = ""
     if pollen:
         items=[f'{html_lib.escape(name)} {pct}% ({fmt(v,digits=1)})' for name,pct,v in pollen]
-        allergy_html = '<div class="pollen-row"><b>Pyłki (ziaren/m³, indeks szac.):</b> '+ ' · '.join(items)+'</div>'
+        allergy_html = '<div class="pollen-row">'+ui_icon("pollen")+'<div><b>Pyłki (ziaren/m³, indeks szac.):</b> '+ ' · '.join(items)+'</div></div>'
     astro_cls = "astro-txt centered" if not astro_evs else "astro-txt"
     astro_count = len(astro_evs)
     astro_sub = render_events(astro_evs)
