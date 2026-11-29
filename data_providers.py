@@ -172,7 +172,16 @@ def get_astro_and_zodiac(now):
     prev = ephem.Observer()
     prev.date = (now_utc - datetime.timedelta(hours=12)).strftime("%Y/%m/%d %H:%M:%S")
     waxing = moon.phase > ephem.Moon(prev).phase
-    phase = f"Pełnia • {illum}%" if illum >= 97 else (f"Nów • {illum}%" if illum <= 3 else (f"{'Pierwsza' if waxing else 'Ostatnia'} kwadra • {illum}%" if 47 <= illum <= 53 else (f"Sierp {'przybywający' if waxing else 'ubywający'} • {illum}%" if illum < 47 else f"Garbaty {'przybywający' if waxing else 'ubywający'} • {illum}%")))
+        if illum >= 97:
+        phase = f"Pełnia • {illum}%"
+    elif illum <= 3:
+        phase = f"Nów • {illum}%"
+    elif 47 <= illum <= 53:
+        phase = f"{'Pierwsza' if waxing else 'Ostatnia'} kwadra • {illum}%"
+    elif illum < 47:
+        phase = f"{'Przybywający' if waxing else 'Malejący'} sierp • {illum}%"
+    else:
+        phase = f"{'Poszerzony (garbaty) przybywający' if waxing else 'Garbaty ubywający'} • {illum}%"
 
     zodiacs = (((1,20),"Koziorożec","♑"),((2,19),"Wodnik","♒"),((3,21),"Ryby","♓"),((4,20),"Baran","♈"),((5,21),"Byk","♉"),((6,21),"Bliźnięta","♊"),((7,23),"Rak","♋"),((8,23),"Lew","♌"),((9,23),"Panna","♍"),((10,23),"Waga","♎"),((11,22),"Skorpion","♏"),((12,22),"Strzelec","♐"),((12,32),"Koziorożec","♑"))
     z_name, z_sym = next(((n, s) for (m, d), n, s in zodiacs if (now.month, now.day) < (m, d)), ("Koziorożec", "♑"))
