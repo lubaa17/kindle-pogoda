@@ -1,10 +1,11 @@
 import os
 import io
+import math
 import base64
 import subprocess
 import datetime
 from zoneinfo import ZoneInfo
-from PIL import Image, ImageChops
+from PIL import Image, ImageDraw
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
@@ -38,23 +39,52 @@ def weather_svg(code, temp_c=15, size=60):
     body = sun if code == 0 else ((psun + cloud) if code in (1, 2) else (cloud + fx))
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
-def photo_moon_svg(illum, waxing, size=78):
-    b64 = ""
-    if os.path.exists("moon.png"):
-        with open("moon.png", "rb") as mf:
-            b64 = base64.b64encode(mf.read()).decode("ascii")
+def realistic_moon_img(illum, waxing, size=82):
+    S = 164
+    c = S // 2
+    r = c - 6
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    px = im.load()
+    maria = ((-0.34,-0.22,0.34,132),(0.16,-0.28,0.28,138),(0.28,0.06,0.25,144),(-0.14,0.16,0.29,148),(-0.46,0.12,0.21,136),(0.04,-0.04,0.22,152),(0.12,0.34,0.19,155))
+    craters = ((-0.08,0.58,0.10,235),(0.36,-0.44,0.08,165),(-0.48,-0.36,0.07,160),(0.46,0.38,0.10,170),(0.04,0.34,0.06,165),(-0.26,-0.52,0.06,160),(-0.56,-0.06,0.07,162),(0.55,-0.12,0.06,165),(0.22,0.62,0.05,175),(-0.32,0.44,0.06,168))
     f = illum / 100.0
-    rx = abs(1.0 - 2.0 * f) * 44
-    s1 = 0 if waxing else 1
-    s2 = 0 if (waxing and f >= 0.5) or (not waxing and f < 0.5) else 1
-    shadow = ""
-    if illum <= 3:
-        shadow = '<circle cx="50" cy="50" r="44" fill="#111" opacity="0.82"/>'
-    elif illum < 97:
-        shadow = f'<path d="M50,6 A44,44 0 0,{s1} 50,94 A{rx:.1f},44 0 0,{s2} 50,6 Z" fill="#111" opacity="0.76"/>'
-    img_tag = f'<image href="data:image/png;base64,{b64}" x="-16" y="-16" width="132" height="132" preserveAspectRatio="xMidYMid slice"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
-    return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100"><defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#mClip)">{img_tag}{shadow}</g><circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="4"/></svg>'
-
+    k = 1.0 - 2.0 * f
+    for y in range(S):
+        dy = (y - c) / float(r)
+        if abs(dy) > 1.0:
+            continue
+        xe = math.sqrt(max(0.0, 1.0 - dy * dy))
+        for x in range(S):
+            dx = (x - c) / float(r)
+            dist = math.sqrt(dx * dx + dy * dy)
+            if dist <= 1.0:
+                val = 232 - int((dist ** 2.1) * 38)
+                for mx, my, mr, mv in maria:
+                    dm = math.sqrt((dx - mx)**2 + (dy - my)**2)
+                    if dm < mr:
+                        b = (1.0 - dm / mr) ** 1.2
+                        val = int(val * (1.0 - 0.52 * b) + mv * (0.52 * b))
+                for cx_p, cy_p, cr_p, cv_p in craters:
+                    dc = math.sqrt((dx - cx_p)**2 + (dy - cy_p)**2)
+                    if dc < cr_p:
+                        val = cv_p - int((1.0 - dc / cr_p) * 18)
+                    elif dc < cr_p + 0.032:
+                        val = min(248, val + 22)
+                tx = k * xe if waxing else -k * xe
+                diff_t = (dx - tx) if waxing else (tx - dx)
+                if diff_t < -0.04:
+                    val = int(val * 0.25)
+                elif diff_t < 0.04:
+                    blend_t = (diff_t + 0.04) / 0.08
+                    val = int(val * (0.25 + 0.75 * blend_t))
+                px[x, y] = (max(0, min(255, val)), max(0, min(255, val)), max(0, min(255, val)), 255)
+    drw = ImageDraw.Draw(im)
+    drw.ellipse((c - r, c - r, c + r, c + r), outline=(17, 17, 17, 255), width=7)
+    im = im.resize((size, size), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f'<img src="data:image/png;base64,{b64}" width="{size}" height="{size}" style="flex-shrink:0">'
 
 def zodiac_svg(name):
     glyphs = {
@@ -77,9 +107,9 @@ def ui_icon(name):
     d = {
         "drop": '<path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/>',
         "wind": '<path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
-        "leaf": '<path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
-        "bio_good": '<circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
-        "bio_ok": '<circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
+"leaf": '',
+"bio_good": '',
+"bio_ok": '',
 "bio_bad": '',
 "sun_rise": '',
 "sun_set": '',
@@ -90,10 +120,8 @@ def ui_icon(name):
 "tram": '',
 "bus": '',
 }
-        sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
-    return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
-
-
+sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
+return f'{d.get(name, "")}'
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
@@ -147,8 +175,9 @@ def build_html():
             cls = "bar-snow" if hc in (71,73,75,85,86) else ("bar-sleet" if hc == 68 else "bar-rain")
             bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-1}px;height:{bh}px"></div>'
 
+    x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5))
-    poly_str = f"{xs},62 {pts_str} {xs[-1]},62"
+    poly_str = f"{x_first},62 {pts_str} {x_last},62"
     dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{h_temps[i]}°C</text>' for i in range(5))
     h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
 
@@ -164,7 +193,7 @@ def build_html():
         d_psum = float(nth(daily.get("precipitation_sum", ()), d, 0.0) or 0.0)
         d_bar = '<div class="dbar-wrap"></div>'
         if d_psum > 0:
-            dbh = min(24, max(6, int(d_psum * 4)))
+            dbh = min(22, max(6, int(d_psum * 4)))
             db_cls = "bar-snow" if dc in (71,73,75,85,86) else ("bar-sleet" if dc == 68 else "bar-rain")
             d_bar = f'<div class="dbar-wrap"><div class="dbar {db_cls}" style="height:{dbh}px"></div></div>'
         _, short_d = wmo_info(dc)
@@ -176,17 +205,22 @@ def build_html():
         p_svg = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
         allergy_html = f' &bull; Alergia: {p_svg} <b>{p_name} {p_pct}%</b>'
 
-    astro_sub = f'<div class="aev">✨ <b>{astro_evs}</b>: {astro_evs}</div>' if astro_evs else ""
+    astro_cls = "astro-txt" if astro_evs else "astro-txt centered"
+    astro_sub = f'<div class="aev">✨ <b>{nth(astro_evs[0], 0)}</b>: {nth(astro_evs[0], 1)}</div>' if astro_evs else ""
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "Strzelec")
     retro_html = f'<div class="zretro">{", ".join(retro_l)}</div>' if retro_l else ""
 
     mzk_day, trams, sn_l, ko_l = get_mzk_live(now)
-    sn_l = sorted(sn_l, key=lambda x: x)
-    ko_l = sorted(ko_l, key=lambda x: x)
+    sn_l = sorted(sn_l, key=lambda x: nth(x, 1, ""))
+    ko_l = sorted(ko_l, key=lambda x: nth(x, 1, ""))
     tram_txt = " &bull; ".join(trams) if trams else "Brak kursów nocnych"
     sn_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in sn_l) or "Brak kursów"
     ko_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in ko_l) or "Brak kursów"
+
+    s_t, s_h = nth(DEFAULT_SALON, 0), nth(DEFAULT_SALON, 1)
+    sy_t, sy_h = nth(DEFAULT_SYPIALNIA, 0), nth(DEFAULT_SYPIALNIA, 1)
+    dz_t, dz_h = nth(DEFAULT_DZIECKO, 0), nth(DEFAULT_DZIECKO, 1)
 
     dni_f = ("Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela")
     mies = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
@@ -202,7 +236,7 @@ def build_html():
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 144)}</div>
+        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 152)}</div>
         <div class="desc-big">{desc_pl}</div>
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; Prawdop.: <b>{p_prob}%</b> &bull; Ilość: <b>{p_sum} mm</b></div>
@@ -217,13 +251,12 @@ def build_html():
         <div class="days">{days_html}</div>
       </div>
       <div class="right-col">
-        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#999" stop-opacity="0.65"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
-        <div class="astro">{photo_moon_svg(illum, waxing, 78)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
+        <div class="astro">{realistic_moon_img(illum, waxing, 82)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
         <div class="rooms">
-                    <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{DEFAULT_SALON} / {DEFAULT_SALON}</b></div>
-          <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{DEFAULT_SYPIALNIA} / {DEFAULT_SYPIALNIA}</b></div>
-          <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{DEFAULT_DZIECKO} / {DEFAULT_DZIECKO}</b></div>
-
+          <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
+          <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
+          <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
           <div class="rcell zcell">{zodiac_svg(z_name_txt)}<div class="zname">{z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
         </div>
       </div>
@@ -239,10 +272,10 @@ def build_html():
 if __name__ == "__main__":
     build_html()
     cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-    try:
-        subprocess.run(cmd, check=True)
-    except Exception:
-        cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-        subprocess.run(cmd, check=True)
-    Image.open("raw.png").convert("L").save("weather.png")
+try:
+subprocess.run(cmd, check=True)
+except Exception:
+cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
+subprocess.run(cmd, check=True)
+Image.open("raw.png").convert("L").save("weather.png")
 print("Gotowe!")
