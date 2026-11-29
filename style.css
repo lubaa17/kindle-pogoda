@@ -56,3 +56,21 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .badge { border: 1px solid #111; border-radius: 3px; padding: 0 3px; font-weight: bold; font-size: 10px; background: #EAEAEA; }
 
 .bar-unknown { background: #aaa; border: 1px dashed #111; }
+
+/* Compact detail rows and approved zodiac artwork. */
+.main { min-height: 0; }
+.curr-row { height: 125px; flex-shrink: 0; }
+.det { line-height: 1.38; font-size: 12px; }
+.prec-detail { padding-left: 21px; }
+.air-note { font-size: 10px; }
+.sun-bar { flex-shrink: 0; margin: 5px 0; }
+.days { min-height: 0; }
+.zart { width: 56px; height: 56px; object-fit: contain; }
+.zname { display: flex; align-items: center; gap: 4px; }
+.zcell { padding: 4px 5px; }
+
+/* Matched room artwork and safe transport icon clearance. */
+.room-icon { flex-shrink: 0; display: block; }
+.mzk { padding-top: 4px; padding-bottom: 4px; }
+.mzk-c1, .mzk-c2, .mzk-c3 { line-height: 12px; min-width: 0; }
+.mzk .transport-icon { width: 14px; height: 14px; vertical-align: middle !important; }
