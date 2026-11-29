@@ -45,3 +45,20 @@ class ReleaseTests(unittest.TestCase):
                 sensors, battery = device_readings(now)
         self.assertEqual(sensors, {"outdoor": (0, None), "bedroom": (23, None)})
         self.assertEqual(battery, 0)
+
+    def test_local_eclipse(self):
+        import ephem
+        from sky_events import geometric_events
+
+        now = dt.datetime(2026, 8, 12, 12, tzinfo=TZ)
+
+        def observer(when):
+            site = ephem.Observer()
+            site.lat, site.lon = "53.4578", "18.7556"
+            site.date = when.astimezone(dt.timezone.utc).replace(tzinfo=None)
+            return site
+
+        events = geometric_events(now, 53.4578, 18.7556, observer, ephem, lambda when: None)
+        eclipse = next(event for event in events if event[0] == "Zaćmienie Słońca")
+        self.assertIn("filtr słoneczny", eclipse[1])
+        self.assertLess(eclipse[2]["observation_start"], eclipse[2]["observation_end"])

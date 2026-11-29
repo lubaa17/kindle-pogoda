@@ -24,6 +24,7 @@ LINES = {
     "16": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {}),
     "19": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "al. 23 Stycznia", "B": "Poniatowskiego", "C": "al. 23 Stycznia", "X": "Poniatowskiego"}),
     "21": (2, 0, "Korczaka / Wyspiańskiego", "Szpital", dict.fromkeys("ABCD", "Przychodnie")),
+    "R": (2, 1, "Korczaka / Wyspiańskiego", "al. 23 Stycznia", {}),
     "N": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "Poniatowskiego"}),
 }
 MONTHS = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split()
@@ -47,7 +48,7 @@ def versions(page):
             continue
         label = link.get_text(strip=True)
         match = re.fullmatch(r"Linia (?:(?:nr|nocna|sezonowa) )?([\dNR]+)", label, re.I)
-        if not match or match[1].upper() not in {*LINES, "R"}:
+        if not match or match[1].upper() not in LINES:
             continue
         note = box.get_text(" ", strip=True).lower()
         url = urljoin(ROOT, link["href"])
@@ -158,13 +159,33 @@ def read_line(url, line):
 def recent_notices(now):
     feed = ElementTree.fromstring(get(ROOT+"/feed/").content)
     relevant = []
+    replacements = {}
     for item in feed.findall("./channel/item"):
         title = item.findtext("title", "")
         published = parsedate_to_datetime(item.findtext("pubDate"))
         if timedelta() <= now - published < timedelta(days=7) and re.search(
                 r"objazd|remont|zamkni|zmian|utrudn", title, re.I):
             relevant.append(title)
-    return relevant
+            body = item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded", "")
+            documents = BeautifulSoup(body, "html.parser")
+            for anchor in documents.select("a[href]"):
+                url = urljoin(ROOT, anchor["href"])
+                address = urlsplit(url)
+                if address.scheme != "https" or address.netloc != urlsplit(ROOT).netloc:
+                    continue
+                file = address.path.rsplit("/", 1)[-1]
+                match = re.fullmatch(r"(T2|0?4|10|12|16|19|21|N)-(\d{2}-\d{2}-\d{4})(?:[_-][^/]*)?\.pdf", file, re.I)
+                if match:
+                    line = "2" if match[1].upper() == "T2" else match[1].upper().lstrip("0")
+                    try:
+                        start = datetime.strptime(match[2], "%d-%m-%Y").date()
+                    except ValueError:
+                        continue
+                    # A notice-only document needs a new current publication after the feed window.
+                    expires = published.astimezone(now.tzinfo).date() + timedelta(days=6)
+                    if start <= expires:
+                        replacements.setdefault(line, []).append((start, expires, url))
+    return relevant, replacements
 
 
 def departure_board(now):
@@ -181,7 +202,10 @@ def departure_board(now):
         logging.warning("Indeks MZK: %s", exc)
         return result, [True, True, True], True
     try:
-        notices = recent_notices(now)
+        notices, replacements = recent_notices(now)
+        for line, updates in replacements.items():
+            published = {row[0] for row in index.get(line, [])}
+            index.setdefault(line, []).extend(row for row in updates if row[0] not in published)
     except (ElementTree.ParseError, TypeError, ValueError, requests.RequestException) as exc:
         logging.warning("Komunikaty MZK: %s", exc)
         notices = ["Brak weryfikacji komunikatów"]
@@ -195,9 +219,9 @@ def departure_board(now):
         for line, (group, *_) in LINES.items():
             for n in range((last - first).days + 1):
                 day = first + timedelta(days=n)
-                candidates = [v for v in index.get(line, []) if v[0] <= day and (v[1] is None or day <= v[1])]
+                candidates = [v for v in index.get(line, []) if v[0] <= day and (day <= v[1] if v[1] else line != "R")]
                 if not candidates:
-                    if day >= now.date():
+                    if line != "R" and day >= now.date():
                         unavailable[group] = True
                     continue
                 url = max(candidates)[2]
@@ -221,6 +245,4 @@ def departure_board(now):
                     requests.RequestException, subprocess.SubprocessError) as exc:
                 logging.warning("Rozkład linii %s: %s", line, exc)
                 unavailable[group] = True
-    if any(start <= now.date() <= (stop or start) for start, stop, _ in index.get("R", [])):
-        unavailable[2] = True
     return [sorted(set(group)) for group in result], unavailable, bool(notices)

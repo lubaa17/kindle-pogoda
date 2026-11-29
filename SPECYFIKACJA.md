@@ -316,3 +316,10 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 - ISS: CelesTrak GP TLE, NORAD 25544, odrzucanie epok starszych niż trzy doby oraz widoczność geometryczna w PyEphem. https://celestrak.org/NORAD/documentation/gp-data-formats.php
 - Zaćmienia i tranzyty Słońca obserwuj wyłącznie z ochroną przeznaczoną do obserwacji Słońca, np. okularami zaćmieniowymi zgodnymi z ISO 12312-2. Teleskop, lornetka i aparat wymagają odpowiedniego filtrowania przed obiektywem. https://science.nasa.gov/eclipses/safety/
 - MZK: Wydział Transportu w Grudziądzu, oficjalne rozkłady i komunikaty. https://transport.grudziadz.pl/rozklady-jazdy-2/
+
+### Aktualizacja astronomii i MZK
+
+- Komety: publiczny katalog elementów MPC w formacie XEphem. Etykieta pokazuje szacowaną jasność, kierunek i lokalne okno przy wysokości co najmniej 15° i Słońcu co najmniej 12° pod horyzontem. Próg 8 mag ogranicza wynik do jaśniejszych obiektów. Obserwacja zależy od warunków i rozmiaru kątowego komety. https://minorplanetcenter.net/iau/Ephemerides/Comets/
+- OVATION: przy sygnale zorzy dziennik zapisuje świeży indeks najbliższej komórki modelu NOAA. Dane mają osobny znacznik czasu; indeks nie jest szansą obserwacji ze Strzemięcina. Wiatr słoneczny pozostaje otwarty. https://services.swpc.noaa.gov/json/
+- MZK: śledzenie oficjalnych komunikatów może uzupełnić indeks o datowany PDF, jeżeli format daje się zweryfikować i istnieje określony horyzont ważności komunikatu. Rozkład indeksowany przez miasto ma pierwszeństwo dla tej samej daty. Komunikaty tekstowe sygnalizujemy na pasku. Parser wybiera sezon R według opublikowanego przedziału. Historyczny PDF R zwracał 404 podczas testu; PDF listopadowej linii 21 był obrazem. Te przypadki pozostają ograniczeniami źródła. Pasek skraca listę tylko wtedy, gdy czcionka i liczba kursów powodują przekroczenie dostępnej wysokości. Pokazuje liczbę pominiętych kursów.
+- Test sprzętowy Tuya oraz WP63GW pozostaje zależny od dostarczenia urządzeń.

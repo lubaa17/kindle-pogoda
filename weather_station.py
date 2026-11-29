@@ -355,18 +355,16 @@ def build_html():
         if not departures and not missing:
             continue
         times = []
-        limit = 4 if i == 1 else 3
-        for when, line, direction in departures[:limit]:
-            times.append(f'<span class="badge">L{line}</span> <b>{when.astimezone(now.tzinfo):%H:%M}</b>'
-                         + (f'→{html_lib.escape(direction[:5])}' if i != 1 else ""))
-        if len(departures) > limit:
-            times.append("…")
+        for when, line, direction in departures:
+            times.append(f'<span class="mzk-trip" style="white-space:nowrap"><span class="badge">L{line}</span> '
+                         f'<b>{when.astimezone(now.tzinfo):%H:%M}</b>'
+                         + (f'→{html_lib.escape(direction[:5])}' if i != 1 else "") + "</span>")
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
         if times:
             mzk_parts.append(f'<div class="mzk-c{i}">{ui_icon(icon)} <b>{label}</b><br>{" ".join(times)}</div>')
     if notice:
-        mzk_parts.append('<div>Sprawdź komunikaty MZK</div>')
+        mzk_parts.append('<div style="margin-left:auto;white-space:nowrap;padding-left:8px">Komunikaty MZK</div>')
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
     rooms_size = ' style="height:290px"' if not mzk_parts else ''
 
@@ -456,7 +454,26 @@ def build_html():
         if (bar.scrollWidth > bar.clientWidth && parts.length > 3) parts[2].classList.add('top-truncate');
       }};
       fit();
-      document.fonts.ready.then(fit);
+      document.fonts.ready.then(() => {{
+        fit();
+        const mzk = document.querySelector('.mzk');
+        if (!mzk) return;
+        const groups = mzk.querySelectorAll('[class^="mzk-c"]');
+        const limit = mzk.clientHeight - 8;
+        for (const column of groups) {{
+          column.style.flexGrow = '1';
+          if (column.scrollHeight <= limit) continue;
+          const trips = [...column.querySelectorAll('.mzk-trip')];
+          if (!trips.length) continue;
+          const more = document.createElement('span');
+          column.append(more);
+          let hidden = 0;
+          while (column.scrollHeight > limit && trips.length) {{
+            trips.pop().remove();
+            more.textContent = ' +' + (++hidden);
+          }}
+        }}
+      }});
     }})();
     </script></body></html>"""
     with open("dashboard.html", "w", encoding="utf-8") as f:

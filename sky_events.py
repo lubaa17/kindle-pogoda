@@ -227,3 +227,61 @@ def aurora_forecast(now, dark, fetch_json, stamp, clouds):
             return [("Możliwa zorza", f"Prog. Kp {kp:.1f}"+suffix,
                      {"observation_start": begin, "observation_end": end})]
     return []
+
+
+def comet_events(now, observer_at, ephem, clouds):
+    response = requests.get(
+        "https://minorplanetcenter.net/iau/Ephemerides/Comets/Soft03Cmt.txt",
+        timeout=(4, 8),
+    )
+    response.raise_for_status()
+    start = now.astimezone(timezone.utc)
+    end = start + timedelta(hours=18)
+    site = observer_at(start)
+    candidates = []
+    for row in response.text.splitlines():
+        if not row or row.startswith("#") or ",g" not in row:
+            continue
+        try:
+            comet = ephem.readdb(row)
+            comet.compute(site)
+            if math.isfinite(comet.mag) and comet.mag <= 8:
+                candidates.append((comet.mag, comet))
+        except (ValueError, TypeError, RuntimeError, OverflowError):
+            continue
+    for magnitude, comet in sorted(candidates, key=lambda item: item[0]):
+        def visible(when):
+            observer = observer_at(when)
+            comet.compute(observer)
+            return (float(comet.alt) >= math.radians(15)
+                    and float(ephem.Sun(observer).alt) <= math.radians(-12))
+
+        window = observable_window(start, end, visible, step=300)
+        if not window:
+            continue
+        point = window[0] + (window[1]-window[0])/2
+        comet.compute(observer_at(point))
+        direction = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[
+            round(math.degrees(float(comet.az))/45) % 8]
+        name = comet.name.split(" (", 1)[0]
+        cover = clouds(point)
+        suffix = " · chmury" if cover is not None and cover >= 75 else ""
+        return [(f"Kometa {name}", f"~{magnitude:.1f} mag · {direction} · optyka"+suffix,
+                 {"observation_start": window[0], "observation_end": window[1]})]
+    return []
+
+
+def ovation_index(now, lat, lon, fetch_json, stamp):
+    data = fetch_json("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json")
+    observed = stamp(data["Observation Time"])
+    predicted = stamp(data["Forecast Time"])
+    age = now - observed
+    if not timedelta() <= age <= timedelta(hours=2):
+        return None
+    if not -timedelta(minutes=30) <= predicted-now <= timedelta(minutes=90):
+        return None
+    target = round(lon) % 360, round(lat)
+    for longitude, latitude, intensity in data["coordinates"]:
+        if (longitude, latitude) == target and 0 <= intensity <= 100:
+            return intensity
+    return None

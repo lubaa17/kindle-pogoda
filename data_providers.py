@@ -334,12 +334,23 @@ def get_aurora_and_events(now, hourly=None):
     except Exception:
         pass
     if ephem:
-        from sky_events import aurora_forecast, geometric_events, iss_events, meteor_events, occultation
+        from sky_events import (aurora_forecast, comet_events, geometric_events, iss_events,
+                                meteor_events, occultation, ovation_index)
         if not evs:
             try:
                 evs.extend(aurora_forecast(origin, dark, get_json, stamp, clouds))
             except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
                 print(f"Prognoza zorzy: {exc}")
+        if evs:
+            try:
+                index = ovation_index(origin, LAT, LON, get_json, stamp)
+                print(f"NOAA OVATION, indeks lokalnej komórki siatki: {index}")
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                print(f"OVATION: {exc}")
+        try:
+            evs.extend(comet_events(now, observer, ephem, clouds))
+        except (requests.RequestException, ValueError, RuntimeError) as exc:
+            print(f"Komety MPC: {exc}")
         nlc = _astro_window(origin, lambda t: (5,15) <= (t.astimezone(TZ).month,t.astimezone(TZ).day) <= (8,15) and -16 <= sun_alt(t) <= -6)
         if nlc:
             evs.append(("Możliwe obłoki srebrzyste", _window_label(origin,nlc)+cloud_note(nlc[0])))
