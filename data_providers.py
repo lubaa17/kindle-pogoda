@@ -63,7 +63,7 @@ def met_to_wmo(sym):
     return 3
 
 def fetch_weather(now):
-   url = "https://" + "api.met.no/weatherapi/locationforecast/2.0/compact"
+    url = "https://" + "api.met.no/weatherapi/locationforecast/2.0/compact"
     headers = {"User-Agent": "KindleWeatherGrudziadz/3.0 (kontakt@grudziadz-pogoda.pl)"}
     r = requests.get(url, params={"lat": LAT, "lon": LON}, headers=headers, timeout=20)
     r.raise_for_status()
