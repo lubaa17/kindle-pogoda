@@ -67,6 +67,11 @@ def event_detail(event, now):
         minutes = max(1, math.ceil(delta.total_seconds()/60))
         h, m = divmod(minutes, 60)
         return ' '.join(([f'{h}h'] if h else []) + ([f'{m}m'] if m else []))
+    if 'closest_visible' in meta:
+        start = meta['observation_start']
+        if now < start:
+            return detail + ' · za ' + duration(start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc))
+        return detail + ' · poz. ' + duration(delta)
     remaining = 'Pozostało ' + duration(delta)
     state = event_state(event, now)
     if state == 'peak':

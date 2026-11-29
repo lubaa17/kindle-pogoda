@@ -1,0 +1,55 @@
+import weather_station as s, data_providers as d, datetime, os, json, html
+from pathlib import Path
+from zoneinfo import ZoneInfo
+class Fixed(datetime.datetime):
+ @classmethod
+ def now(cls,tz=None): return cls(2026,9,26,17,43,tzinfo=tz)
+now=Fixed.now(ZoneInfo(s.TIMEZONE)); s.datetime.datetime=Fixed
+css=Path('style.css').read_text(); cases=[]
+phases=[(0,True,'Nów'),(15,True,'Przybywający sierp'),(50,True,'Pierwsza kwadra'),(85,True,'Garbaty przybywający'),(100,True,'Pełnia'),(100,True,'Pełnia Grzybiarzy'),(100,True,'Superpełnia'),(75,False,'Garbaty ubywający'),(50,False,'Ostatnia kwadra'),(10,False,'Malejący sierp')]
+events=[('Zorza polarna','Kp 9 · pozostały 2 godz.'),('Perseidy','ZHR 100'),('Możliwe obłoki srebrzyste','za 1 godz.'),('Księżyc + Jowisz','3,2°'),('ISS','22:15'),('Kometa','22:40')]
+zodiacs=['Baran','Byk','Bliźnięta','Rak','Lew','Panna','Waga','Skorpion','Strzelec','Koziorożec','Wodnik','Ryby']
+def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None):
+ w=d.blank(now); w.update(source='TEST',temperature_source='TEST',pressure_previous=1000)
+ w['current'].update(temperature_2m=temp,apparent_temperature=temp-8,relative_humidity_2m=99,wind_speed_10m=89,wind_direction_10m=225,pressure_msl=987,weather_code=code)
+ w['hourly'].update(temperature_2m=[temp+i for i in range(12)],weather_code=[code]*12,precipitation=([0,12,8,4,15,1]*2 if load else [0]*12),precipitation_probability=[100 if load else 0]*12)
+ w['daily'].update(weather_code=[99,75,68,65,45,2,0],temperature_2m_max=[-10,-2,3,12,21,30,35],temperature_2m_min=[-24,-15,-5,0,8,15,20],precipitation_sum=[40,25,12,35,0,0,0] if load else [0]*7,sunrise=['2026-09-26T06:22']*7,sunset=['2026-09-26T18:12']*7)
+ s.fetch_weather=lambda n:w
+ pollen=d.pollen_index({'alder_pollen':120,'birch_pollen':85,'grass_pollen':30,'mugwort_pollen':20,'ragweed_pollen':18,'olive_pollen':5}) if load==2 else []
+ s.fetch_air_pollen_biomet=lambda *a:('TEST',150 if load else 5,pollen,('Niekorzystny' if load else 'Korzystny',''))
+ i,wa,name=phase;s.get_astro_and_zodiac=lambda n:(i,wa,f'{name} • {i}%','♌ '+z,['☿ Merkury (R)','♀ Wenus (R)','♂ Mars (R)'] if load==2 else [],'☽ w Skorpionie')
+ s.get_aurora_and_events=lambda n:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
+ s.get_mzk_live=lambda n:('Święto',['18:40','19:40','20:40'] if load else [],[('12','18:15','Tarpno')] if load else [],[])
+ s.DEFAULT_SALON=('24°C','65%') if load else ('—','—');s.DEFAULT_SYPIALNIA=s.DEFAULT_DZIECKO=s.DEFAULT_SALON
+ os.environ['KINDLE_BAT']='8' if load==2 else '100';s.build_html()
+ page=Path('dashboard.html').read_text().replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
+ assert f'{name} • {i}%' in page and 'data:image/png;base64,' in page and f'{temp}°C' in page
+ cases.append([label,page])
+for p in phases: render('Księżyc: '+p[2],p,load=0)
+for c in [0,1,2,3,45,51,61,65,68,71,75,95,99]: render('Pogoda: '+s.wmo_info(c)[0],code=c,temp=40 if c==0 else -35 if c==75 else -12,load=1)
+for z in zodiacs: render('Zodiak: '+z,z=z,load=0)
+render('Maksymalne obciążenie');render('Jedno zjawisko',load=1);render('Brak zjawisk',load=0)
+# Additional full-moon labels, preserving all 38 original scenarios.
+from lunar_full_moons import NAMES
+for name in NAMES:
+ label = ('Pełnia '+name) if name in ('Koźlego Księżyca','Myśliwych') else name+' pełnia'
+ render('06A.2: '+label,(100,True,label),load=0)
+for label in ('Pełnia Żniwiarzy','Błękitna pełnia','Wilcza superpełnia','Błękitna superpełnia','Mikropełnia Koźlego Księżyca','Superpełnia Żniwiarzy'):
+ render('06A.2: '+label,(100,True,label),load=2)
+# 06A.2a: synthetic peak intervals, including exact boundaries.
+for label, minutes in [('Normalny',31),('Granica 30 min',30),('Za 1 min',1),('Początek maksimum',0),('W maksimum',-10),('Koniec maksimum',-20),('Po maksimum',-21)]:
+ start=now+datetime.timedelta(minutes=minutes)
+ event=('Perseidy',label,{'peak_start':start,'peak_end':start+datetime.timedelta(minutes=20),'observation_end':now+datetime.timedelta(hours=2,minutes=35)})
+ for load in (1,2):
+  others=[e for e in events if e[0] not in ('Perseidy','Zorza polarna','Kometa')] if load==2 else []
+  render('06A.2a: '+label+' / '+str(load),load=load,custom_events=[event]+others)
+render('06A.2a: wszystkie ikony',load=2,custom_events=[('Zaćmienie','Test')]+events)
+# 06A.3.2 synthetic geometry metadata; no fabricated peak interval.
+for planet in ('Merkury','Wenus','Mars','Jowisz','Saturn','Uran','Neptun'):
+ for offset in (60,-60):
+  start=now+datetime.timedelta(minutes=offset)
+  meta={'observation_start':start,'observation_end':start+datetime.timedelta(hours=3),'closest_visible':start+datetime.timedelta(hours=1)}
+  render('06A.3.2: '+planet+' / '+str(offset),load=1,custom_events=[('Księżyc + '+planet,'0,6°'+(' · optyka' if planet in ('Uran','Neptun') else ''),meta)])
+# Self-contained iframe keeps original dashboard CSS and JS isolated.
+Path('Kindle_panel_diagnostyczny.html').write_text('''<!doctype html><meta charset=utf-8><title>Kindle – panel diagnostyczny</title><style>body{font:16px system-ui;background:#eee;margin:16px}iframe{width:800px;height:600px;border:1px solid #999;background:white}select,button{font:inherit;padding:8px}p{max-width:800px}</style><h1>Kindle – panel diagnostyczny</h1><p>Dane syntetyczne, nie prognoza. Wybierz scenariusz. Dashboard 800 × 600.</p><select id=s></select> <button id=prev>←</button> <button id=next>→</button><p id=status></p><iframe id=f title="Dashboard"></iframe><script>const cases='''+json.dumps(cases,ensure_ascii=False).replace('</','<\\/')+''';const s=document.querySelector('#s'),f=document.querySelector('#f');cases.forEach((c,i)=>s.add(new Option(c[0],i)));function show(){f.srcdoc=cases[+s.value][1];document.querySelector('#status').textContent=(+s.value+1)+' / '+cases.length;}s.onchange=show;prev.onclick=()=>{s.selectedIndex=(s.selectedIndex+cases.length-1)%cases.length;show()};next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%cases.length;show()};s.selectedIndex=cases.length-3;show();</script>''',encoding='utf8')
+print('Scenariusze:',len(cases))

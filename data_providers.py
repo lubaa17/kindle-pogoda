@@ -339,12 +339,9 @@ def get_aurora_and_events(now):
         nlc = _astro_window(now, lambda t: (5,15) <= (t.month,t.day) <= (8,15) and -16 <= sun_alt(t) <= -6)
         if nlc:
             evs.append(("Możliwe obłoki srebrzyste", _window_label(now,nlc)))
-        for name, planet in (("Merkury",ephem.Mercury),("Wenus",ephem.Venus),("Mars",ephem.Mars),("Jowisz",ephem.Jupiter),("Saturn",ephem.Saturn)):
-            def close(t):
-                o=observer(t); m=ephem.Moon(o); p=planet(o)
-                return sun_alt(t) <= -6 and min(float(m.alt),float(p.alt)) >= math.radians(5) and float(ephem.separation(m,p)) <= math.radians(5)
-            window = _astro_window(now, close)
-            if window:
-                o=observer(window[0]); sep=math.degrees(float(ephem.separation(ephem.Moon(o),planet(o))))
-                evs.append((f"Księżyc + {name}", f"{sep:.1f}° · {_window_label(now,window)}"))
+        from lunar_conjunctions import moon_events
+        try:
+            evs.extend(moon_events(now, LAT, LON, ephem))
+        except Exception as exc:
+            print(f"Astronomia: koniunkcje niedostępne: {exc}")
     return evs
