@@ -73,18 +73,24 @@ def zodiac_svg(name):
     return f'<svg width="36" height="36" viewBox="0 0 24 24">{inner}</svg>'
 
 def ui_icon(name):
-    if name == "drop":
-        return '<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/></svg>'
-    elif name == "wind":
-        return '<svg width="16" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>'
-    elif name == "leaf":
-        return '<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
-    elif name == "bio_good":
-        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
-        elif name == "bio_ok":
-        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
-    elif name == "bio_bad":
-        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#BBB" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 16.5 Q12 13 16 16.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
+    d = {
+        "drop": '<path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/>',
+        "wind": '<path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+        "leaf": '<path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
+        "bio_good": '<circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
+        "bio_ok": '<circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
+        "bio_bad": '<circle cx="12" cy="12" r="9.5" fill="#BBB" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 16.5 Q12 13 16 16.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
+        "sun_rise": '<path d="M5 18 A7 7 0 0 1 19 18 Z" fill="#FFF" stroke="#111" stroke-width="1.8"/><path d="M12 8 V2 M9.5 4.5 L12 2 L14.5 4.5 M3 13 L5.5 14.5 M21 13 L18.5 14.5" stroke="#111" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="2" y1="18" x2="22" y2="18" stroke="#111" stroke-width="1.8"/><line x1="6" y1="21.5" x2="18" y2="21.5" stroke="#111" stroke-width="1.8"/>',
+        "sun_set": '<path d="M5 18 A7 7 0 0 1 19 18 Z" fill="#333" stroke="#111" stroke-width="1.8"/><path d="M12 2 V8 M9.5 5.5 L12 8 L14.5 5.5 M3 13 L5.5 14.5 M21 13 L18.5 14.5" stroke="#111" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="2" y1="18" x2="22" y2="18" stroke="#111" stroke-width="1.8"/><line x1="6" y1="21.5" x2="18" y2="21.5" stroke="#111" stroke-width="1.8"/>',
+        "clock": '<circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><path d="M12 6.5 V12 L16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
+        "salon": '<rect x="3" y="4" width="18" height="9" rx="2" fill="#FFF" stroke="#111" stroke-width="2"/><rect x="1" y="9" width="3.5" height="8" rx="1" fill="#CCC" stroke="#111" stroke-width="1.8"/><rect x="19.5" y="9" width="3.5" height="8" rx="1" fill="#CCC" stroke="#111" stroke-width="1.8"/><rect x="4.5" y="12" width="15" height="5" fill="#E0E0E0" stroke="#111" stroke-width="1.8"/>',
+        "bed": '<path d="M2 4 V19 M22 9 V19 M2 13 H22 M2 16 H22" stroke="#111" stroke-width="2" stroke-linecap="round"/><rect x="4" y="8.5" width="7" height="4" rx="1" fill="#FFF" stroke="#111" stroke-width="1.5"/>',
+        "bear": '<circle cx="6" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="18" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="12" cy="13" r="8" fill="#EAEAEA" stroke="#111" stroke-width="2"/><circle cx="9.5" cy="11.5" r="1.2" fill="#111"/><circle cx="14.5" cy="11.5" r="1.2" fill="#111"/><ellipse cx="12" cy="15" rx="2.5" ry="1.8" fill="#111"/>',
+        "tram": '<path d="M8 3 L14 1 L11 4" stroke="#111" stroke-width="1.6" fill="none"/><rect x="4" y="4" width="16" height="14" rx="2" fill="#FFF" stroke="#111" stroke-width="1.8"/><rect x="6" y="6.5" width="12" height="5" fill="#CCC"/><circle cx="8" cy="19.5" r="1.6" fill="#111"/><circle cx="16" cy="19.5" r="1.6" fill="#111"/>',
+        "bus": '<rect x="3" y="4" width="18" height="14" rx="2" fill="#FFF" stroke="#111" stroke-width="1.8"/><rect x="5" y="6.5" width="14" height="5.5" fill="#CCC"/><circle cx="7.5" cy="19.5" r="1.6" fill="#111"/><circle cx="16.5" cy="19.5" r="1.6" fill="#111"/>',
+    }
+    sz = "26" if name in ("sun_rise", "sun_set", "clock", "salon", "bed", "bear") else "16"
+    return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
 
 return ''
 elif name == "sun_rise":
