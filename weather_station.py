@@ -1,9 +1,10 @@
 import os
+import io
 import base64
 import subprocess
 import datetime
 from zoneinfo import ZoneInfo
-from PIL import Image
+from PIL import Image, ImageChops
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
@@ -37,11 +38,18 @@ def weather_svg(code, temp_c=15, size=60):
     body = sun if code == 0 else ((psun + cloud) if code in (1, 2) else (cloud + fx))
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
-def photo_moon_svg(illum, waxing, size=76):
+def photo_moon_svg(illum, waxing, size=78):
     b64 = ""
     if os.path.exists("moon.png"):
-        with open("moon.png", "rb") as mf:
-            b64 = base64.b64encode(mf.read()).decode("ascii")
+        m_im = Image.open("moon.png").convert("RGB")
+        bg = Image.new("RGB", m_im.size, m_im.getpixel((0, 0)))
+        diff = ImageChops.difference(m_im, bg).convert("L").point(lambda p: 255 if p > 18 else 0)
+        bbox = diff.getbbox()
+        if bbox:
+            m_im = m_im.crop(bbox)
+        buf = io.BytesIO()
+        m_im.save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     f = illum / 100.0
     rx = abs(1.0 - 2.0 * f) * 44
     s1 = 0 if waxing else 1
@@ -51,8 +59,8 @@ def photo_moon_svg(illum, waxing, size=76):
         shadow = '<circle cx="50" cy="50" r="44" fill="#111" opacity="0.82"/>'
     elif illum < 97:
         shadow = f'<path d="M50,6 A44,44 0 0,{s1} 50,94 A{rx:.1f},44 0 0,{s2} 50,6 Z" fill="#111" opacity="0.76"/>'
-    img_tag = f'<image href="data:image/png;base64,{b64}" x="6" y="6" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
-    return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100"><defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#mClip)">{img_tag}{shadow}</g><circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="3"/></svg>'
+    img_tag = f'<image href="data:image/png;base64,{b64}" x="4" y="4" width="92" height="92" preserveAspectRatio="xMidYMid slice"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100"><defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#mClip)">{img_tag}{shadow}</g><circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="4"/></svg>'
 
 def zodiac_svg(name):
     glyphs = {
@@ -69,8 +77,7 @@ def zodiac_svg(name):
         "Skorpion": '<path d="M4 6 V17 M4 9 C4 6 8 6 8 9 V17 M8 9 C8 6 12 6 12 9 V16 C12 19 15 19 18 16 L20.5 18.5 M17 15 H20.5 V18.5" stroke="#111" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
         "Strzelec": '<path d="M5 19 L19 5 M12.5 5 H19 V11.5 M6.5 11.5 L12.5 17.5 M4 16.5 L7.5 20" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     }
-    inner = glyphs.get(name, glyphs["Strzelec"])
-    return f'<svg width="36" height="36" viewBox="0 0 24 24">{inner}</svg>'
+    return f'<svg width="36" height="36" viewBox="0 0 24 24">{glyphs.get(name, glyphs["Strzelec"])}</svg>'
 
 def ui_icon(name):
     d = {
@@ -79,19 +86,18 @@ def ui_icon(name):
         "leaf": '<path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
         "bio_good": '<circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
         "bio_ok": '<circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/>',
-        "bio_bad": '<circle cx="12" cy="12" r="9.5" fill="#BBB" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 16.5 Q12 13 16 16.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
-        "sun_rise": '<path d="M5 18 A7 7 0 0 1 19 18 Z" fill="#FFF" stroke="#111" stroke-width="1.8"/><path d="M12 8 V2 M9.5 4.5 L12 2 L14.5 4.5 M3 13 L5.5 14.5 M21 13 L18.5 14.5" stroke="#111" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="2" y1="18" x2="22" y2="18" stroke="#111" stroke-width="1.8"/><line x1="6" y1="21.5" x2="18" y2="21.5" stroke="#111" stroke-width="1.8"/>',
-        "sun_set": '<path d="M5 18 A7 7 0 0 1 19 18 Z" fill="#333" stroke="#111" stroke-width="1.8"/><path d="M12 2 V8 M9.5 5.5 L12 8 L14.5 5.5 M3 13 L5.5 14.5 M21 13 L18.5 14.5" stroke="#111" stroke-width="1.8" fill="none" stroke-linecap="round"/><line x1="2" y1="18" x2="22" y2="18" stroke="#111" stroke-width="1.8"/><line x1="6" y1="21.5" x2="18" y2="21.5" stroke="#111" stroke-width="1.8"/>',
-        "clock": '<circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><path d="M12 6.5 V12 L16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/>',
-        "salon": '<rect x="3" y="4" width="18" height="9" rx="2" fill="#FFF" stroke="#111" stroke-width="2"/><rect x="1" y="9" width="3.5" height="8" rx="1" fill="#CCC" stroke="#111" stroke-width="1.8"/><rect x="19.5" y="9" width="3.5" height="8" rx="1" fill="#CCC" stroke="#111" stroke-width="1.8"/><rect x="4.5" y="12" width="15" height="5" fill="#E0E0E0" stroke="#111" stroke-width="1.8"/>',
-        "bed": '<path d="M2 4 V19 M22 9 V19 M2 13 H22 M2 16 H22" stroke="#111" stroke-width="2" stroke-linecap="round"/><rect x="4" y="8.5" width="7" height="4" rx="1" fill="#FFF" stroke="#111" stroke-width="1.5"/>',
-        "bear": '<circle cx="6" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="18" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="12" cy="13" r="8" fill="#EAEAEA" stroke="#111" stroke-width="2"/><circle cx="9.5" cy="11.5" r="1.2" fill="#111"/><circle cx="14.5" cy="11.5" r="1.2" fill="#111"/><ellipse cx="12" cy="15" rx="2.5" ry="1.8" fill="#111"/>',
-        "tram": '<path d="M8 3 L14 1 L11 4" stroke="#111" stroke-width="1.6" fill="none"/><rect x="4" y="4" width="16" height="14" rx="2" fill="#FFF" stroke="#111" stroke-width="1.8"/><rect x="6" y="6.5" width="12" height="5" fill="#CCC"/><circle cx="8" cy="19.5" r="1.6" fill="#111"/><circle cx="16" cy="19.5" r="1.6" fill="#111"/>',
-        "bus": '<rect x="3" y="4" width="18" height="14" rx="2" fill="#FFF" stroke="#111" stroke-width="1.8"/><rect x="5" y="6.5" width="14" height="5.5" fill="#CCC"/><circle cx="7.5" cy="19.5" r="1.6" fill="#111"/><circle cx="16.5" cy="19.5" r="1.6" fill="#111"/>',
-    }
-    sz = "26" if name in ("sun_rise", "sun_set", "clock", "salon", "bed", "bear") else "16"
-    return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
-
+"bio_bad": '',
+"sun_rise": '',
+"sun_set": '',
+"clock": '',
+"salon": '',
+"bed": '',
+"bear": '',
+"tram": '',
+"bus": '',
+}
+sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "18")
+return f'{d.get(name, "")}'
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
@@ -146,7 +152,7 @@ def build_html():
             bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-1}px;height:{bh}px"></div>'
 
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5))
-    poly_str = f"{xs[0]},62 {pts_str} {xs[-1]},62"
+    poly_str = f"{xs},62 {pts_str} {xs[-1]},62"
     dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{h_temps[i]}°C</text>' for i in range(5))
     h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
 
@@ -159,21 +165,29 @@ def build_html():
         dc = nth(daily.get("weather_code", ()), d, 3)
         tmax = round(nth(daily.get("temperature_2m_max", ()), d, t_now))
         tmin = round(nth(daily.get("temperature_2m_min", ()), d, t_now))
+        d_psum = float(nth(daily.get("precipitation_sum", ()), d, 0.0) or 0.0)
+        d_bar = '<div class="dbar-wrap"></div>'
+        if d_psum > 0:
+            dbh = min(24, max(6, int(d_psum * 4)))
+            db_cls = "bar-snow" if dc in (71,73,75,85,86) else ("bar-sleet" if dc == 68 else "bar-rain")
+            d_bar = f'<div class="dbar-wrap"><div class="dbar {db_cls}" style="height:{dbh}px"></div></div>'
         _, short_d = wmo_info(dc)
-        days_html += f'<div class="{d_cls}"><div class="dname">{dni_s[wd]}</div><div class="dtemp"><b>{tmax}°</b><span>/{tmin}°</span></div>{weather_svg(dc, tmax, 40)}<div class="ddesc">{short_d}</div></div>'
+        days_html += f'<div class="{d_cls}"><div class="dname">{dni_s[wd]}</div><div class="dtemp"><b>{tmax}°</b><span>/{tmin}°</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{short_d}</div></div>'
 
     allergy_html = ""
     if pollen:
         p_name, p_kind, p_pct = pollen
-        p_svg = '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
+        p_svg = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
         allergy_html = f' &bull; Alergia: {p_svg} <b>{p_name} {p_pct}%</b>'
 
-    astro_sub = f'<div class="aev">✨ <b>{astro_evs[0][0]}</b>: {astro_evs[0][1]}</div>' if astro_evs else ""
+    astro_sub = f'<div class="aev">✨ <b>{astro_evs}</b>: {astro_evs}</div>' if astro_evs else ""
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "Strzelec")
     retro_html = f'<div class="zretro">{", ".join(retro_l)}</div>' if retro_l else ""
 
     mzk_day, trams, sn_l, ko_l = get_mzk_live(now)
+    sn_l = sorted(sn_l, key=lambda x: x)
+    ko_l = sorted(ko_l, key=lambda x: x)
     tram_txt = " &bull; ".join(trams) if trams else "Brak kursów nocnych"
     sn_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in sn_l) or "Brak kursów"
     ko_txt = " ".join(f'<span class="badge">L{ln}</span> <b>{tm}</b>→{dr[:5]}' for ln, tm, dr in ko_l) or "Brak kursów"
@@ -192,7 +206,7 @@ def build_html():
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 124)}</div>
+        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 144)}</div>
         <div class="desc-big">{desc_pl}</div>
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; Prawdop.: <b>{p_prob}%</b> &bull; Ilość: <b>{p_sum} mm</b></div>
@@ -208,11 +222,11 @@ def build_html():
       </div>
       <div class="right-col">
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#999" stop-opacity="0.65"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
-        <div class="astro">{photo_moon_svg(illum, waxing, 76)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+        <div class="astro">{photo_moon_svg(illum, waxing, 78)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
         <div class="rooms">
-          <div class="rcell"><div class="rhead">{ui_icon('salon')} Salon</div><b>{DEFAULT_SALON[0]} / {DEFAULT_SALON[1]}</b></div>
-          <div class="rcell"><div class="rhead">{ui_icon('bed')} Sypialnia</div><b>{DEFAULT_SYPIALNIA[0]} / {DEFAULT_SYPIALNIA[1]}</b></div>
-          <div class="rcell"><div class="rhead">{ui_icon('bear')} Pokój dziecka</div><b>{DEFAULT_DZIECKO[0]} / {DEFAULT_DZIECKO[1]}</b></div>
+          <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{DEFAULT_SALON} / {DEFAULT_SALON}</b></div>
+          <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{DEFAULT_SYPIALNIA} / {DEFAULT_SYPIALNIA}</b></div>
+          <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{DEFAULT_DZIECKO} / {DEFAULT_DZIECKO}</b></div>
           <div class="rcell zcell">{zodiac_svg(z_name_txt)}<div class="zname">{z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
         </div>
       </div>
@@ -234,4 +248,4 @@ if __name__ == "__main__":
         cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
         subprocess.run(cmd, check=True)
     Image.open("raw.png").convert("L").save("weather.png")
-    print("Gotowe!")
+print("Gotowe!")
