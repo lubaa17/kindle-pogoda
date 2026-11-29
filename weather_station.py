@@ -120,8 +120,9 @@ def ui_icon(name):
 "tram": '',
 "bus": '',
 }
-sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
-return f'{d.get(name, "")}'
+    sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
+    return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
+
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
