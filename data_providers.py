@@ -41,32 +41,45 @@ def nth(seq, idx, default=None):
     it = list(seq)
     return it[idx] if -len(it) <= idx < len(it) else default
 def fetch_weather(now):
-    url = (
-        f"https://open-meteo.com{LAT}&longitude={LON}"
-        "&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m"
-        "&hourly=temperature_2m,surface_pressure,precipitation,weather_code,cloud_cover"
-        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max"
-        f"&timezone={TIMEZONE}&forecast_days=7"
-    )
-    try:
-        r = requests.get(url, headers={"User-Agent": "KindleWeather/3.0"}, timeout=15)
-        r.raise_for_status()
-        d = r.json()
-        d["_offset"] = now.hour
-        return d
-    except Exception:
-        r = requests.get(f"https://met.no{LAT}&lon={LON}", headers={"User-Agent": "KindleWeatherGrudziadz/3.0"}, timeout=15).json()
-        ts = r.get("properties", {}).get("timeseries", ())
-        inst = nth(ts, 0, {}).get("data", {}).get("instant", {}).get("details", {})
-        t_now = inst.get("air_temperature", 5.0)
-        return {
-            "_offset": 0,
-            "current": {"temperature_2m": t_now, "relative_humidity_2m": inst.get("relative_humidity", 60), "apparent_temperature": round(t_now - 2), "weather_code": 3, "surface_pressure": inst.get("air_pressure_at_sea_level", 1013), "wind_speed_10m": round(inst.get("wind_speed", 3) * 3.6), "wind_direction_10m": inst.get("wind_from_direction", 180)},
-            "hourly": {"temperature_2m": [nth(ts, i, {}).get("data", {}).get("instant", {}).get("details", {}).get("air_temperature", t_now) for i in range(12)], "time": [f"2026-01-01T{(now.hour+i)%24:02d}:00" for i in range(12)], "weather_code": [3]*12, "precipitation": [0.0]*12, "surface_pressure": [1013]*12, "cloud_cover": [50]*12},
-            "daily": {"weather_code": [3]*7, "temperature_2m_max": [round(t_now+2)]*7, "temperature_2m_min": [round(t_now-2)]*7, "sunrise": ["2026-01-01T07:35"]*7, "sunset": ["2026-01-01T15:35"]*7, "precipitation_sum": [0.0]*7, "precipitation_probability_max": [10]*7}
-        }
+    base_url = "https://open-meteo.com"
+    query = {
+        "latitude": LAT,
+        "longitude": LON,
+        "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m",
+        "hourly": "temperature_2m,surface_pressure,precipitation,weather_code,cloud_cover",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max",
+        "timezone": TIMEZONE,
+        "forecast_days": 7,
+    }
+    r = requests.get(base_url, params=query, headers={"User-Agent": "KindleWeather/3.0"}, timeout=15)
+    r.raise_for_status()
+    d = r.json()
+    d["_offset"] = now.hour
+    return d
 
 def fetch_air_pollen_biomet(pressure, p_prev, wind_spd, wmo_code):
+    aq_label, pm25, pollen = "Dobra", 12, None
+    try:
+        aq_url = "https://open-meteo.com"
+        aq_q = {
+            "latitude": LAT,
+            "longitude": LON,
+            "current": "pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen",
+            "timezone": TIMEZONE,
+        }
+        r = requests.get(aq_url, params=aq_q, timeout=10).json().get("current", {})
+        pm25 = round(r.get("pm2_5") or 12)
+        aq_label = "Znakomita" if pm25 <= 10 else ("Dobra" if pm25 <= 20 else ("Umiarkowana" if pm25 <= 35 else "Zła"))
+        for name, kind, val, mx in (("Trawa", "grass", r.get("grass_pollen") or 0, 50.0), ("Brzoza", "tree", r.get("birch_pollen") or 0, 90.0), ("Olcha", "tree", r.get("alder_pollen") or 0, 90.0), ("Bylica", "flower", r.get("mugwort_pollen") or 0, 40.0)):
+            pct = min(100, int(round((float(val) / mx) * 100)))
+            if pct > 0 and (pollen is None or pct > pollen[2]):
+                pollen = (name, kind, pct)
+    except Exception:
+        pass
+    p_diff = abs(pressure - p_prev)
+    biomet = ("Niekorzystny", "☹️") if (wmo_code in (95, 96, 99, 65, 75, 82, 86) or p_diff >= 3.5 or wind_spd >= 38) else (("Obojętny", "😐") if (wmo_code in (51, 53, 55, 61, 63, 71, 73, 80, 81, 45, 48) or p_diff >= 1.5 or wind_spd >= 22) else ("Korzystny", "😊"))
+    return aq_label, pm25, pollen, biomet
+
     aq_label, pm25, pollen = "Dobra", 12, None
     try:
         r = requests.get(f"https://open-meteo.com{LAT}&longitude={LON}&current=pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&timezone={TIMEZONE}", timeout=10).json().get("current", {})
