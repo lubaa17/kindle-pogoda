@@ -183,15 +183,20 @@ def build_html():
 🚌 Korczaka - Wysp.:
 [L17] 06:20 • [L17] 06:50
 """
-with open("dashboard.html", "w", encoding="utf-8") as f:
-f.write(html)
-if name == "main":
-build_html()
-cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-try:
-subprocess.run(cmd, check=True)
-except Exception:
-cmd[0] = "chromium"
-subprocess.run(cmd, check=True)
-Image.open("raw.png").convert("L").save("weather.png")
-print("Gotowe!")
+    with open("dashboard.html", "w", encoding="utf-8") as f:
+        f.write(html)
+
+if __name__ == "__main__":
+    build_html()
+    cmd = [
+        "chromium-browser", "--headless", "--no-sandbox",
+        "--disable-gpu", "--window-size=800,600",
+        "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"
+    ]
+    try:
+        subprocess.run(cmd, check=True)
+    except Exception:
+        cmd[0] = "chromium"
+        subprocess.run(cmd, check=True)
+    Image.open("raw.png").convert("L").save("weather.png")
+    print("Gotowe!")
