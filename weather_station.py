@@ -51,49 +51,57 @@ def photo_moon_svg(illum, waxing, size=76):
         shadow = '<circle cx="50" cy="50" r="44" fill="#111" opacity="0.82"/>'
     elif illum < 97:
         shadow = f'<path d="M50,6 A44,44 0 0,{s1} 50,94 A{rx:.1f},44 0 0,{s2} 50,6 Z" fill="#111" opacity="0.76"/>'
-    img_tag = f'<image href="data:image/png;base64,{b64}" x="2" y="2" width="96" height="96" preserveAspectRatio="xMidYMid slice"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
-    return f"""<svg width="{size}" height="{size}" viewBox="0 0 100 100">
-      <defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs>
-      <g clip-path="url(#mClip)">{img_tag}{shadow}</g>
-      <circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="3"/>
-    </svg>"""
+    img_tag = f'<image href="data:image/png;base64,{b64}" x="6" y="6" width="88" height="88" preserveAspectRatio="xMidYMid meet"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100"><defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#mClip)">{img_tag}{shadow}</g><circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="3"/></svg>'
 
 def zodiac_svg(name):
-    paths = {
-        "Koziorożec": "M4 6 L9 18 L14 8 C16 6 20 8 19 13 C18 17 14 19 12 16 C10 13 15 11 18 15 L21 20",
-        "Wodnik": "M3 9 L7 6 L11 9 L15 6 L19 9 M3 15 L7 12 L11 15 L15 12 L19 15",
-        "Ryby": "M5 4 C9 9 9 15 5 20 M19 4 C15 9 15 15 19 20 M4 12 H20",
-        "Baran": "M12 20 V9 C12 5 6 4 5 8 C4 11 7 12 8 10 M12 9 C12 5 18 4 19 8 C20 11 17 12 16 10",
-        "Byk": "M6 5 C6 9 18 9 18 5 M12 9 A5.5 5.5 0 1 0 12 20 A5.5 5.5 0 1 0 12 9",
-        "Bliźnięta": "M5 5 Q12 8 19 5 M5 19 Q12 16 19 19 M9 6.5 V17.5 M15 6.5 V17.5",
-        "Rak": "M18 8 A3 3 0 1 1 12 8 A3 3 0 1 1 18 8 M15 5 C9 5 5 8 5 11 M6 16 A3 3 0 1 1 12 16 A3 3 0 1 1 6 16 M9 19 C15 19 19 16 19 13",
-        "Lew": "M8 15 A3 3 0 1 1 4 15 A3 3 0 1 1 8 15 M8 14 C8 8 12 5 15 7 C18 9 16 14 15 17 C14 19 17 20 19 18",
-        "Panna": "M4 6 V17 M4 9 C4 6 8 6 8 9 V17 M8 9 C8 6 12 6 12 9 V17 M12 9 C12 6 16 6 16 10 C16 15 13 18 10 20 M14 13 L19 19",
-        "Waga": "M4 18 H20 M4 14 H8 A4 4 0 1 1 16 14 H20",
-        "Skorpion": "M4 6 V17 M4 9 C4 6 8 6 8 9 V17 M8 9 C8 6 12 6 12 9 V16 C12 19 15 19 18 16 L20 18 M17 15 H20 V18",
-        "Strzelec": "M5 19 L19 5 M12 5 H19 V12 M7 11 L13 17",
+    glyphs = {
+        "Koziorożec": '<path d="M4 6 L9 18 L14 8 C16 6 20 8 19 13 C18 17 14 19 12 16 C10 13 15 11 18 15 L21 20" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15" cy="14" r="2.5" fill="none" stroke="#111" stroke-width="1.6"/>',
+        "Wodnik": '<path d="M3 9 L7 5.5 L11 9 L15 5.5 L19 9 L21 7.5 M3 15.5 L7 12 L11 15.5 L15 12 L19 15.5 L21 14" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+        "Ryby": '<path d="M5 4 C10 9 10 15 5 20 M19 4 C14 9 14 15 19 20 M3.5 12 H20.5" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="5" cy="4" r="1.2" fill="#111"/><circle cx="19" cy="4" r="1.2" fill="#111"/><circle cx="5" cy="20" r="1.2" fill="#111"/><circle cx="19" cy="20" r="1.2" fill="#111"/>',
+        "Baran": '<path d="M12 20 V9 C12 4.5 5 3.5 4.5 8 C4 11 7 12 8.5 10 M12 9 C12 4.5 19 3.5 19.5 8 C20 11 17 12 15.5 10" stroke="#111" stroke-width="2.5" fill="none" stroke-linecap="round"/>',
+        "Byk": '<path d="M5 4.5 C5 9.5 19 9.5 19 4.5" stroke="#111" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="12" cy="14.5" r="5.5" fill="none" stroke="#111" stroke-width="2.4"/>',
+        "Bliźnięta": '<path d="M4.5 5 Q12 8 19.5 5 M4.5 19 Q12 16 19.5 19 M9 6.5 V17.5 M15 6.5 V17.5" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+        "Rak": '<circle cx="17.5" cy="8" r="3" fill="none" stroke="#111" stroke-width="2.2"/><path d="M15.5 5.2 C9 4.5 5 7.5 4.5 11" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="6.5" cy="16" r="3" fill="none" stroke="#111" stroke-width="2.2"/><path d="M8.5 18.8 C15 19.5 19 16.5 19.5 13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+        "Lew": '<circle cx="6.5" cy="15.5" r="3" fill="none" stroke="#111" stroke-width="2.3"/><path d="M8.5 13.5 C8.5 7 13 4.5 16 6.5 C19 8.5 16.5 14 15.5 17 C14.5 19.5 17.5 20.5 19.5 18.5" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+        "Panna": '<path d="M4 6 V17 M4 9 C4 6 8 6 8 9 V17 M8 9 C8 6 12 6 12 9 V17 M12 9 C12 6 16 6 16 10 C16 15 13 18 10 20 M14 13 L19.5 19" stroke="#111" stroke-width="2.3" fill="none" stroke-linecap="round"/>',
+        "Waga": '<path d="M3.5 18.5 H20.5 M3.5 14.5 H8 A4 4 0 1 1 16 14.5 H20.5" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+        "Skorpion": '<path d="M4 6 V17 M4 9 C4 6 8 6 8 9 V17 M8 9 C8 6 12 6 12 9 V16 C12 19 15 19 18 16 L20.5 18.5 M17 15 H20.5 V18.5" stroke="#111" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+        "Strzelec": '<path d="M5 19 L19 5 M12.5 5 H19 V11.5 M6.5 11.5 L12.5 17.5 M4 16.5 L7.5 20" stroke="#111" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
     }
-    d = paths.get(name, paths["Strzelec"])
-    return f'<svg width="30" height="30" viewBox="0 0 24 24"><path d="{d}" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    inner = glyphs.get(name, glyphs["Strzelec"])
+    return f'<svg width="36" height="36" viewBox="0 0 24 24">{inner}</svg>'
 
 def ui_icon(name):
-    icons = {
-        "drop": '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/></svg>',
-        "wind": '<svg width="15" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
-        "leaf": '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
-        "bio_good": '<svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
-        "bio_ok": '<svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>',
-        "bio_bad": '<svg width="16" height="16" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#BBB" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 16.5 Q12 13 16 16.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
-        "sun_rise": '<svg width="26" height="24" viewBox="0 0 28 26"><path d="M6 19 A8 8 0 0 1 22 19 Z" fill="#111"/><line x1="2" y1="19" x2="26" y2="19" stroke="#111" stroke-width="2"/><line x1="6" y1="23" x2="22" y2="23" stroke="#111" stroke-width="2"/><path d="M14 9 V2 M11 5 L14 2 L17 5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        "sun_set": '<svg width="26" height="24" viewBox="0 0 28 26"><path d="M6 19 A8 8 0 0 1 22 19 Z" fill="#111"/><line x1="2" y1="19" x2="26" y2="19" stroke="#111" stroke-width="2"/><line x1="6" y1="23" x2="22" y2="23" stroke="#111" stroke-width="2"/><path d="M14 2 V9 M11 6 L14 9 L17 6" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        "clock": '<svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><path d="M12 6.5 V12 L16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
-"salon": '',
-"bed": '',
-"bear": '',
-"tram": '',
-"bus": '',
-}
-    return icons.get(name, "")
+    if name == "drop":
+        return '<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/></svg>'
+    elif name == "wind":
+        return '<svg width="16" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>'
+    elif name == "leaf":
+        return '<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
+    elif name == "bio_good":
+        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
+    elif name == "bio_ok":
+        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
+elif name == "bio_bad":
+return ''
+elif name == "sun_rise":
+return ''
+elif name == "sun_set":
+return ''
+elif name == "clock":
+return ''
+elif name == "salon":
+return ''
+elif name == "bed":
+return ''
+elif name == "bear":
+return ''
+elif name == "tram":
+return ''
+elif name == "bus":
+return ''
+return ""
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
@@ -136,7 +144,7 @@ def build_html():
     h_lbls = [str(nth(hourly.get("time", ()), off + i + 1, "12:00"))[-5:] for i in range(5)]
     tmin_h, tmax_h = min(h_temps), max(h_temps)
     span_h = max(1, tmax_h - tmin_h)
-    xs = [28 + i * 56 for i in range(5)]
+    xs = [int(28 + i * 55.75) for i in range(5)]
     ys = [44 - int(((ht - tmin_h) / span_h) * 20) for ht in h_temps]
 
     bars_html = ""
@@ -148,7 +156,7 @@ def build_html():
             bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-1}px;height:{bh}px"></div>'
 
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5))
-    poly_str = f"{xs},62 {pts_str} {xs[-1]},62"
+    poly_str = f"{xs[0]},62 {pts_str} {xs[-1]},62"
     dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{h_temps[i]}°C</text>' for i in range(5))
     h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
 
@@ -170,7 +178,7 @@ def build_html():
         p_svg = '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="13" height="13" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
         allergy_html = f' &bull; Alergia: {p_svg} <b>{p_name} {p_pct}%</b>'
 
-    astro_sub = f'<div class="aev">✨ <b>{astro_evs}</b>: {astro_evs}</div>' if astro_evs else ""
+    astro_sub = f'<div class="aev">✨ <b>{astro_evs[0][0]}</b>: {astro_evs[0][1]}</div>' if astro_evs else ""
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "Strzelec")
     retro_html = f'<div class="zretro">{", ".join(retro_l)}</div>' if retro_l else ""
@@ -194,7 +202,7 @@ def build_html():
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 108)}</div>
+        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 124)}</div>
         <div class="desc-big">{desc_pl}</div>
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; Prawdop.: <b>{p_prob}%</b> &bull; Ilość: <b>{p_sum} mm</b></div>
@@ -212,9 +220,9 @@ def build_html():
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#999" stop-opacity="0.65"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
         <div class="astro">{photo_moon_svg(illum, waxing, 76)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
         <div class="rooms">
-          <div class="rcell"><div class="rhead">{ui_icon('salon')} Salon</div><b>{DEFAULT_SALON} / {DEFAULT_SALON}</b></div>
-          <div class="rcell"><div class="rhead">{ui_icon('bed')} Sypialnia</div><b>{DEFAULT_SYPIALNIA} / {DEFAULT_SYPIALNIA}</b></div>
-          <div class="rcell"><div class="rhead">{ui_icon('bear')} Pokój dziecka</div><b>{DEFAULT_DZIECKO} / {DEFAULT_DZIECKO}</b></div>
+          <div class="rcell"><div class="rhead">{ui_icon('salon')} Salon</div><b>{DEFAULT_SALON[0]} / {DEFAULT_SALON[1]}</b></div>
+          <div class="rcell"><div class="rhead">{ui_icon('bed')} Sypialnia</div><b>{DEFAULT_SYPIALNIA[0]} / {DEFAULT_SYPIALNIA[1]}</b></div>
+          <div class="rcell"><div class="rhead">{ui_icon('bear')} Pokój dziecka</div><b>{DEFAULT_DZIECKO[0]} / {DEFAULT_DZIECKO[1]}</b></div>
           <div class="rcell zcell">{zodiac_svg(z_name_txt)}<div class="zname">{z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
         </div>
       </div>
@@ -233,7 +241,7 @@ if __name__ == "__main__":
     try:
         subprocess.run(cmd, check=True)
     except Exception:
-        cmd = "chromium"
+        cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
         subprocess.run(cmd, check=True)
     Image.open("raw.png").convert("L").save("weather.png")
     print("Gotowe!")
