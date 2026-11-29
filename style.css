@@ -12,7 +12,7 @@ body { width: 800px; height: 600px; background: #F2F2F2; color: #111; overflow: 
 .curr-row { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 4px; }
 .temp-big { font-size: 128px; font-weight: bold; line-height: 0.9; letter-spacing: -4px; }
 .desc-big { font-size: 22px; font-weight: bold; margin: 4px 0 8px 8px; }
-.det { font-size: 13.8px; line-height: 1.65; margin-left: 6px; }
+.det { font-size: 12.8px; line-height: 1.65; margin-left: 6px; }
 .sun-bar { display: grid; grid-template-columns: 1fr 1fr 1.25fr; border-top: 1.5px solid #444; border-bottom: 1.5px solid #444; margin: 8px 0; padding: 6px 4px; font-size: 11.5px; }
 .sitem { display: flex; align-items: center; gap: 7px; }
 .sitem b { display: block; font-size: 15.5px; }
