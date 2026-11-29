@@ -40,22 +40,90 @@ IMIENINY_SAMPLE = {
 def nth(seq, idx, default=None):
     it = list(seq)
     return it[idx] if -len(it) <= idx < len(it) else default
+def met_to_wmo(sym):
+    s = str(sym).lower()
+    if "thunder" in s:
+        return 95
+    if "sleet" in s:
+        return 68
+    if "heavysnow" in s:
+        return 75
+    if "snow" in s:
+        return 71
+    if "heavyrain" in s:
+        return 65
+    if "rain" in s or "drizzle" in s:
+        return 61
+    if "fog" in s:
+        return 45
+    if "clearsky" in s:
+        return 0
+    if "fair" in s or "partlycloudy" in s:
+        return 2
+    return 3
+
 def fetch_weather(now):
-    base_url = "https://open-meteo.com"
-    query = {
-        "latitude": LAT,
-        "longitude": LON,
-        "current": "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m",
-        "hourly": "temperature_2m,surface_pressure,precipitation,weather_code,cloud_cover",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_sum,precipitation_probability_max",
-        "timezone": TIMEZONE,
-        "forecast_days": 7,
-    }
-    r = requests.get(base_url, params=query, headers={"User-Agent": "KindleWeather/3.0"}, timeout=15)
+    url = "https://met.no"
+    headers = {"User-Agent": "KindleWeatherGrudziadz/3.0 (kontakt@grudziadz-pogoda.pl)"}
+    r = requests.get(url, params={"lat": LAT, "lon": LON}, headers=headers, timeout=20)
     r.raise_for_status()
-    d = r.json()
-    d["_offset"] = now.hour
-    return d
+    ts = r.json().get("properties", {}).get("timeseries", ())
+    inst = nth(ts, 0, {}).get("data", {}).get("instant", {}).get("details", {})
+    nxt0 = nth(ts, 0, {}).get("data", {}).get("next_1_hours", {})
+    t_now = inst.get("air_temperature", 5.0)
+    w_spd = round(inst.get("wind_speed", 2.0) * 3.6)
+    press = inst.get("air_pressure_at_sea_level", 1013)
+    wmo0 = met_to_wmo(nxt0.get("summary", {}).get("symbol_code", "cloudy"))
+
+    h_temps, h_times, h_codes, h_prec, h_press, h_clouds = [], [], [], [], [], []
+    for i in range(12):
+        row = nth(ts, min(i, len(ts) - 1), {})
+        det = row.get("data", {}).get("instant", {}).get("details", {})
+        nxt = row.get("data", {}).get("next_1_hours", {})
+        h_temps.append(det.get("air_temperature", t_now))
+        dt_loc = datetime.datetime.fromisoformat(row.get("time", "").replace("Z", "+00:00")).astimezone(ZoneInfo(TIMEZONE))
+        h_times.append(dt_loc.strftime("%Y-%m-%dT%H:%M"))
+        h_codes.append(met_to_wmo(nxt.get("summary", {}).get("symbol_code", "cloudy")))
+        h_prec.append(nxt.get("details", {}).get("precipitation_amount", 0.0))
+        h_press.append(det.get("air_pressure_at_sea_level", press))
+        h_clouds.append(det.get("cloud_area_fraction", 50))
+
+    d_max, d_min, d_codes, d_psum, d_pprob, d_sr, d_ss = [], [], [], [], [], [], []
+    obs = ephem.Observer()
+    obs.lat, obs.lon = str(LAT), str(LON)
+    for d in range(7):
+        day_dt = now + datetime.timedelta(days=d)
+        obs.date = day_dt.strftime("%Y/%m/%d 00:00:00")
+        try:
+            d_sr.append(ephem.localtime(obs.next_rising(ephem.Sun())).strftime("%Y-%m-%dT%H:%M"))
+            d_ss.append(ephem.localtime(obs.next_setting(ephem.Sun())).strftime("%Y-%m-%dT%H:%M"))
+        except Exception:
+            d_sr.append("2026-01-01T07:30")
+            d_ss.append("2026-01-01T15:30")
+        d_str = day_dt.strftime("%Y-%m-%d")
+        dt_list = [x.get("data", {}).get("instant", {}).get("details", {}).get("air_temperature", t_now) for x in ts if x.get("time", "").startswith(d_str)]
+        dc_list = [met_to_wmo(x.get("data", {}).get("next_6_hours", x.get("data", {}).get("next_1_hours", {})).get("summary", {}).get("symbol_code", "cloudy")) for x in ts if x.get("time", "").startswith(d_str)]
+        d_max.append(max(dt_list) if dt_list else t_now + 2)
+        d_min.append(min(dt_list) if dt_list else t_now - 2)
+        d_codes.append(nth(dc_list, len(dc_list) // 2, wmo0) if dc_list else wmo0)
+        d_psum.append(nth(h_prec, 0, 0.0) if d == 0 else 0.0)
+        d_pprob.append(75 if (d == 0 and nth(h_prec, 0, 0.0) > 0) else 15)
+
+    return {
+        "_offset": 0,
+        "current": {
+            "temperature_2m": t_now,
+            "relative_humidity_2m": inst.get("relative_humidity", 60),
+            "apparent_temperature": round(t_now - (w_spd * 0.12)),
+            "weather_code": wmo0,
+            "surface_pressure": press,
+            "wind_speed_10m": w_spd,
+            "wind_direction_10m": inst.get("wind_from_direction", 180),
+        },
+        "hourly": {"temperature_2m": h_temps, "time": h_times, "weather_code": h_codes, "precipitation": h_prec, "surface_pressure": h_press, "cloud_cover": h_clouds},
+        "daily": {"weather_code": d_codes, "temperature_2m_max": d_max, "temperature_2m_min": d_min, "sunrise": d_sr, "sunset": d_ss, "precipitation_sum": d_psum, "precipitation_probability_max": d_pprob},
+    }
+
 
 def fetch_air_pollen_biomet(pressure, p_prev, wind_spd, wmo_code):
     aq_label, pm25, pollen = "Dobra", 12, None
