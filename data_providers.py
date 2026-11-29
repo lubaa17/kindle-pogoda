@@ -184,4 +184,33 @@ def get_astro_and_zodiac(now):
         if ((math.degrees(ephem.Ecliptic(pc(obs)).lon) - math.degrees(ephem.Ecliptic(pc(prev)).lon) + 180) % 360 - 180) < 0:
             retro.append(f"{ps} {pn} (R)")
     return illum, waxing, phase, f"{z_sym} {z_name}", retro, f"☽ w {m_sign}"
+def get_mzk_live(now):
+    now_hhmm = now.strftime("%H:%M")
+    y, m, d = now.year, now.month, now.day
+    fixed = {(1,1),(1,6),(5,1),(5,3),(8,15),(11,1),(11,11),(12,24),(12,25),(12,26)}
+    day_key, day_lbl = ("swieto", "Święto") if ((m, d) in fixed or now.weekday() == 6) else (("sobota", "Sobota") if now.weekday() == 5 else ("roboczy", "Roboczy"))
+    fb_tram = {
+        "roboczy": ("05:05","05:25","05:45","06:05","06:25","06:45","07:05","15:05","15:25","15:45","16:05","16:25","16:45","17:15","18:15","19:15","20:15","21:15","22:35"),
+        "sobota": ("06:10","06:40","07:10","08:10","09:10","10:10","11:10","12:10","13:10","14:10","15:10","16:10","16:40","17:40","18:40","19:40","20:40","21:40","22:10"),
+        "swieto": ("07:10","07:40","08:40","09:40","10:40","11:40","12:40","13:40","14:40","15:40","16:10","16:40","17:40","18:40","19:40","20:40","21:40","22:10"),
+    }
+    trams = [t for t in fb_tram[day_key] if t >= now_hhmm][:3]
+    sn = [("12", t, "Tarpno") for t in ("06:15","07:15","08:15","12:15","14:15","16:04","16:34","18:15","20:15") if t >= now_hhmm][:1] + [("14", t, "Al. 23 St.") for t in ("06:40","07:40","09:40","13:40","15:40","16:12","16:42","19:40") if t >= now_hhmm][:1]
+    ko = [("17", t, "Tarpno") for t in ("06:20","07:20","08:20","10:20","12:20","14:20","16:08","16:38","18:20","20:20") if t >= now_hhmm][:2]
+    return day_lbl, trams, sn, ko
+
+def get_aurora_and_events(now):
+    evs = []
+    try:
+        kp_res = requests.get("https://" + "services.swpc.noaa.gov/products/noaa-planetary-k-index.json", timeout=8).json()
+        kp = float(nth(nth(kp_res, -1, ()), 1, 0.0))
+        if kp >= 6.0:
+            evs.append(("Zorza polarna", f"Indeks Kp {kp:.1f}"))
+    except Exception:
+        pass
+    showers = (("Kwadrantydy",(1,1),(1,5),110),("Lirydy",(4,21),(4,24),18),("Perseidy",(8,11),(8,14),100),("Orionidy",(10,20),(10,23),20),("Leonidy",(11,16),(11,19),15),("Geminidy",(12,12),(12,15),120))
+    for name, (sm, sd), (em, ed), zhr in showers:
+        if (sm, sd) <= (now.month, now.day) <= (em, ed):
+            evs.append((f"Noc {name}", f"Do {zhr} meteorów/h"))
+    return evs
 
