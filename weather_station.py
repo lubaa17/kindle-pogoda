@@ -81,9 +81,11 @@ def ui_icon(name):
         return '<svg width="15" height="15" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M19 4 C10 4 5 10 5 19 C14 19 20 14 20 5 Z" fill="#CCC" stroke="#111" stroke-width="2"/><path d="M4 20 L15 9" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
     elif name == "bio_good":
         return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#FFF" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 14 Q12 18 16 14" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
-    elif name == "bio_ok":
+        elif name == "bio_ok":
         return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#E0E0E0" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><line x1="8.5" y1="15" x2="15.5" y2="15" stroke="#111" stroke-width="2" stroke-linecap="round"/></svg>'
-elif name == "bio_bad":
+    elif name == "bio_bad":
+        return '<svg width="17" height="17" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="9.5" fill="#BBB" stroke="#111" stroke-width="2"/><circle cx="9" cy="9.5" r="1.4" fill="#111"/><circle cx="15" cy="9.5" r="1.4" fill="#111"/><path d="M8 16.5 Q12 13 16 16.5" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg>'
+
 return ''
 elif name == "sun_rise":
 return ''
