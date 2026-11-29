@@ -1,9 +1,15 @@
 import re
+import json
+import os
+from pathlib import Path
 import math
 import datetime
 from zoneinfo import ZoneInfo
 import requests
-import ephem
+try:
+    import ephem
+except ImportError:
+    ephem = None
 from bs4 import BeautifulSoup
 
 CITY_NAME = "GRUDZIĄDZ, Strzemięcin"
@@ -11,9 +17,9 @@ LAT = 53.4578
 LON = 18.7556
 TIMEZONE = "Europe/Warsaw"
 
-DEFAULT_SALON = ("21.8°C", "46%")
-DEFAULT_SYPIALNIA = ("19.4°C", "51%")
-DEFAULT_DZIECKO = ("21.0°C", "49%")
+DEFAULT_SALON = ("—", "—")
+DEFAULT_SYPIALNIA = ("—", "—")
+DEFAULT_DZIECKO = ("—", "—")
 
 MZK_URLS = {"tramwaj_2": "", "sniadeckich": "", "korczaka": ""}
 
@@ -40,130 +46,200 @@ IMIENINY_SAMPLE = {
 def nth(seq, idx, default=None):
     it = list(seq)
     return it[idx] if -len(it) <= idx < len(it) else default
+UTC = datetime.timezone.utc
+TZ = ZoneInfo(TIMEZONE)
+
+def number(value):
+    try:
+        n = float(value)
+        return n if math.isfinite(n) else None
+    except (ValueError, TypeError):
+        return None
+
+def stamp(value, tz=UTC):
+    d = datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    return d.replace(tzinfo=tz) if d.tzinfo is None else d
+
+def get_json(url, **kwargs):
+    r = requests.get(url, timeout=(5, 12), **kwargs)
+    r.raise_for_status()
+    return r.json()
+
 def met_to_wmo(sym):
-    s = str(sym).lower()
-    if "thunder" in s:
-        return 95
-    if "sleet" in s:
-        return 68
-    if "heavysnow" in s:
-        return 75
-    if "snow" in s:
-        return 71
-    if "heavyrain" in s:
-        return 65
-    if "rain" in s or "drizzle" in s:
-        return 61
-    if "fog" in s:
-        return 45
-    if "clearsky" in s:
-        return 0
-    if "fair" in s or "partlycloudy" in s:
-        return 2
-    return 3
+    s = str(sym or '').split('_')[0]
+    if 'thunder' in s: return 95
+    if 'sleet' in s: return 68
+    if 'snow' in s: return 86 if 'heavy' in s and 'showers' in s else 85 if 'showers' in s else 75 if 'heavy' in s else 71 if 'light' in s else 73
+    if 'rain' in s: return 82 if 'heavy' in s and 'showers' in s else 80 if 'showers' in s else 65 if 'heavy' in s else 61 if 'light' in s else 63
+    return {'clearsky':0,'fair':1,'partlycloudy':2,'cloudy':3,'fog':45}.get(s)
+
+CURRENT = ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','pressure_msl','wind_speed_10m','wind_direction_10m')
+HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover')
+DAILY = ('weather_code','temperature_2m_max','temperature_2m_min','sunrise','sunset','precipitation_sum','precipitation_probability_max')
+
+def blank(now):
+    base = now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+    return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*7 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
+
+def open_meteo(now):
+    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join(CURRENT),'hourly':','.join(HOURLY),'wind_speed_unit':'kmh'})
+    out=blank(now); c=j['current']; h=j['hourly']; times=[stamp(t) for t in h['time']]
+    if abs((now-stamp(c['time'])).total_seconds())>3600: raise ValueError('Stare dane bieżące')
+    out['current']={k:number(c.get(k)) for k in CURRENT}
+    base=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+    idx=times.index(base)
+    for k in HOURLY: out['hourly'][k]=[number(nth(h.get(k,[]),idx+i)) for i in range(12)]
+    out['pressure_previous']=number(nth(h.get('pressure_msl',[]),idx-3)) if idx>=3 else None
+    for d in range(7):
+        day=now.date()+datetime.timedelta(days=d)
+        ids=[i for i,t in enumerate(times) if t.astimezone(TZ).date()==day]
+        # Open-Meteo precipitation is the preceding hour: assign by interval start.
+        rainids=[i for i,t in enumerate(times) if (t-datetime.timedelta(hours=1)).astimezone(TZ).date()==day]
+        def vals(k,indices): return [number(nth(h.get(k,[]),i)) for i in indices]
+        def agg(v,f): return f(v) if v and all(x is not None for x in v) else None
+        temps=vals('temperature_2m',ids); codes=vals('weather_code',ids)
+        for k,v in [('temperature_2m_max',agg(temps,max)),('temperature_2m_min',agg(temps,min)),('weather_code',agg(codes,max)),('precipitation_sum',agg(vals('precipitation',rainids),sum)),('precipitation_probability_max',agg(vals('precipitation_probability',rainids),max))]: out['daily'][k][d]=v
+    out['source']=out['temperature_source']='OM'
+    return out
+
+def met_weather(now):
+    import os
+    agent=os.getenv('MET_USER_AGENT') or 'KindleWeatherStation/2.0'
+    j=get_json('https://api.met.no/weatherapi/locationforecast/2.0/compact',params={'lat':LAT,'lon':LON},headers={'User-Agent':agent})
+    rows={stamp(r['time']):r['data'] for r in j['properties']['timeseries']}
+    out=blank(now); base=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
+    if not rows or min(abs((t-now).total_seconds()) for t in rows)>3600: raise ValueError('Brak aktualnej prognozy MET')
+    for i in range(12):
+        r=rows.get(base+datetime.timedelta(hours=i),{}); a=r.get('instant',{}).get('details',{}); n=r.get('next_1_hours',{})
+        for k,v in {'temperature_2m':a.get('air_temperature'),'pressure_msl':a.get('air_pressure_at_sea_level'),'cloud_cover':a.get('cloud_area_fraction'),'weather_code':met_to_wmo(n.get('summary',{}).get('symbol_code')),'precipitation':rows.get(base+datetime.timedelta(hours=i-1),{}).get('next_1_hours',{}).get('details',{}).get('precipitation_amount')}.items(): out['hourly'][k][i]=number(v)
+    a=rows[min(rows,key=lambda t:abs((t-now).total_seconds()))].get('instant',{}).get('details',{})
+    for k,v in {'temperature_2m':a.get('air_temperature'),'relative_humidity_2m':a.get('relative_humidity'),'pressure_msl':a.get('air_pressure_at_sea_level'),'wind_direction_10m':a.get('wind_from_direction'),'apparent_temperature':a.get('apparent_air_temperature')}.items(): out['current'][k]=number(v)
+    speed=number(a.get('wind_speed')); out['current']['wind_speed_10m']=speed*3.6 if speed is not None else None
+    out['current']['weather_code']=out['hourly']['weather_code'][0]
+    for d in range(7):
+        day=now.date()+datetime.timedelta(days=d); rr=[(t,r) for t,r in sorted(rows.items()) if t.astimezone(TZ).date()==day]
+        temps=[number(r.get('instant',{}).get('details',{}).get('air_temperature')) for t,r in rr]; temps=[v for v in temps if v is not None]
+        if temps and len(temps)==len(rr) and rr[0][0].astimezone(TZ).hour==0 and rr[-1][0].astimezone(TZ).hour>=18:
+            out['daily']['temperature_2m_max'][d]=max(temps); out['daily']['temperature_2m_min'][d]=min(temps)
+        codes=[met_to_wmo(r.get('next_1_hours',r.get('next_6_hours',{})).get('summary',{}).get('symbol_code')) for t,r in rr]; codes=[v for v in codes if v is not None]
+        if codes: out['daily']['weather_code'][d]=max(codes)
+        start=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC); end=datetime.datetime.combine(day+datetime.timedelta(days=1),datetime.time(),TZ).astimezone(UTC); t=start; total=0
+        while t<end:
+            r=rows.get(t,{}); found=False
+            for hours in (1,6,12):
+                v=number(r.get(f'next_{hours}_hours',{}).get('details',{}).get('precipitation_amount'))
+                if v is not None and t+datetime.timedelta(hours=hours)<=end:
+                    total+=v; t+=datetime.timedelta(hours=hours); found=True; break
+            if not found: break
+        if t==end: out['daily']['precipitation_sum'][d]=total
+    out['source']=out['temperature_source']='MET'
+    return out
+
+def imgw(now):
+    j=get_json('https://danepubliczne.imgw.pl/api/data/meteo/id/253180150')
+    if isinstance(j,list): j=j[0]
+    if str(j.get('kod_stacji'))!='253180150': raise ValueError('Nieprawidłowa stacja')
+    result={}
+    for key,field,lo,hi,factor in (
+        ('temperature_2m','temperatura_powietrza',-80,60,1),
+        ('relative_humidity_2m','wilgotnosc_wzgledna',0,100,1),
+        ('wind_speed_10m','wiatr_srednia_predkosc',0,100,3.6),
+        ('wind_direction_10m','wiatr_kierunek',0,360,1)):
+        try:
+            t=stamp(j[field+'_data']); age=(now-t).total_seconds(); v=number(j.get(field))
+            if v is not None and lo<=v<=hi and 0<=age<=3600:
+                result[key]=(v*factor, 'IMGW'+('*' if age>1800 else ''))
+        except (KeyError,ValueError,TypeError): pass
+    return result
+
+CACHE=Path(os.getenv('WEATHER_CACHE','weather_cache.json'))
+def read_cache(now):
+    try:
+        j=json.loads(CACHE.read_text()); age=(now-stamp(j['saved'])).total_seconds()
+        if 0<=age<=3600: return j['weather'], int(age//60)
+    except (OSError,ValueError,KeyError,TypeError): pass
+    return None,0
+
+def save_cache(now,out):
+    try:
+        tmp=CACHE.with_suffix('.tmp'); tmp.write_text(json.dumps({'saved':now.isoformat(),'weather':out},allow_nan=False)); tmp.replace(CACHE)
+    except (OSError,ValueError) as e: print(f'Cache: {e}')
 
 def fetch_weather(now):
-    url = "https://" + "api.met.no/weatherapi/locationforecast/2.0/compact"
-    headers = {"User-Agent": "KindleWeatherGrudziadz/3.0 (kontakt@grudziadz-pogoda.pl)"}
-    r = requests.get(url, params={"lat": LAT, "lon": LON}, headers=headers, timeout=20)
-    r.raise_for_status()
-    ts = r.json().get("properties", {}).get("timeseries", ())
-    inst = nth(ts, 0, {}).get("data", {}).get("instant", {}).get("details", {})
-    nxt0 = nth(ts, 0, {}).get("data", {}).get("next_1_hours", {})
-    t_now = inst.get("air_temperature", 5.0)
-    w_spd = round(inst.get("wind_speed", 2.0) * 3.6)
-    press = inst.get("air_pressure_at_sea_level", 1013)
-    wmo0 = met_to_wmo(nxt0.get("summary", {}).get("symbol_code", "cloudy"))
-
-    h_temps, h_times, h_codes, h_prec, h_press, h_clouds = [], [], [], [], [], []
-    for i in range(12):
-        row = nth(ts, min(i, len(ts) - 1), {})
-        det = row.get("data", {}).get("instant", {}).get("details", {})
-        nxt = row.get("data", {}).get("next_1_hours", {})
-        h_temps.append(det.get("air_temperature", t_now))
-        dt_loc = datetime.datetime.fromisoformat(row.get("time", "").replace("Z", "+00:00")).astimezone(ZoneInfo(TIMEZONE))
-        h_times.append(dt_loc.strftime("%Y-%m-%dT%H:%M"))
-        h_codes.append(met_to_wmo(nxt.get("summary", {}).get("symbol_code", "cloudy")))
-        h_prec.append(nxt.get("details", {}).get("precipitation_amount", 0.0))
-        h_press.append(det.get("air_pressure_at_sea_level", press))
-        h_clouds.append(det.get("cloud_area_fraction", 50))
-
-    d_max, d_min, d_codes, d_psum, d_pprob, d_sr, d_ss = [], [], [], [], [], [], []
-    obs = ephem.Observer()
-    obs.lat, obs.lon = str(LAT), str(LON)
-    for d in range(7):
-        day_dt = now + datetime.timedelta(days=d)
-        obs.date = day_dt.strftime("%Y/%m/%d 00:00:00")
+    out=blank(now); live=False
+    for provider in (open_meteo,met_weather):
         try:
-            d_sr.append(ephem.localtime(obs.next_rising(ephem.Sun())).strftime("%Y-%m-%dT%H:%M"))
-            d_ss.append(ephem.localtime(obs.next_setting(ephem.Sun())).strftime("%Y-%m-%dT%H:%M"))
-        except Exception:
-            d_sr.append("2026-01-01T07:30")
-            d_ss.append("2026-01-01T15:30")
-        d_str = day_dt.strftime("%Y-%m-%d")
-        dt_list = [x.get("data", {}).get("instant", {}).get("details", {}).get("air_temperature", t_now) for x in ts if x.get("time", "").startswith(d_str)]
-        dc_list = [met_to_wmo(x.get("data", {}).get("next_6_hours", x.get("data", {}).get("next_1_hours", {})).get("summary", {}).get("symbol_code", "cloudy")) for x in ts if x.get("time", "").startswith(d_str)]
-        d_max.append(max(dt_list) if dt_list else t_now + 2)
-        d_min.append(min(dt_list) if dt_list else t_now - 2)
-        d_codes.append(nth(dc_list, len(dc_list) // 2, wmo0) if dc_list else wmo0)
-        d_psum.append(nth(h_prec, 0, 0.0) if d == 0 else 0.0)
-        d_pprob.append(75 if (d == 0 and nth(h_prec, 0, 0.0) > 0) else 15)
-
-    return {
-        "_offset": 0,
-        "current": {
-            "temperature_2m": t_now,
-            "relative_humidity_2m": inst.get("relative_humidity", 60),
-            "apparent_temperature": round(t_now - (w_spd * 0.12)),
-            "weather_code": wmo0,
-            "surface_pressure": press,
-            "wind_speed_10m": w_spd,
-            "wind_direction_10m": inst.get("wind_from_direction", 180),
-        },
-        "hourly": {"temperature_2m": h_temps, "time": h_times, "weather_code": h_codes, "precipitation": h_prec, "surface_pressure": h_press, "cloud_cover": h_clouds},
-        "daily": {"weather_code": d_codes, "temperature_2m_max": d_max, "temperature_2m_min": d_min, "sunrise": d_sr, "sunset": d_ss, "precipitation_sum": d_psum, "precipitation_probability_max": d_pprob},
-    }
-
-
-def fetch_air_pollen_biomet(pressure, p_prev, wind_spd, wmo_code):
-    aq_label, pm25, pollen = "Dobra", 12, None
+            candidate=provider(now)
+            if candidate['current']['temperature_2m'] is None: raise ValueError('Brak temperatury modelowej')
+            out=candidate; live=True; break
+        except Exception as e: print(f'{provider.__name__}: {e}')
+    if live: save_cache(now,out)
+    else:
+        old,age=read_cache(now)
+        if old:
+            # Only current model values; never reuse misaligned forecast arrays.
+            out['current']=old['current']; out['source']=out['temperature_source']=f"{old['source']} {age}m"
+    out['parameter_sources']={k:out['source'] for k in CURRENT}
     try:
-        aq_url = "https://" + "://open-meteo.com"
-        aq_q = {
-            "latitude": LAT,
-            "longitude": LON,
-            "current": "pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen",
-            "timezone": TIMEZONE,
-        }
-        r = requests.get(aq_url, params=aq_q, timeout=10).json().get("current", {})
-        pm25 = round(r.get("pm2_5") or 12)
-        aq_label = "Znakomita" if pm25 <= 10 else ("Dobra" if pm25 <= 20 else ("Umiarkowana" if pm25 <= 35 else "Zła"))
-        for name, kind, val, mx in (("Trawa", "grass", r.get("grass_pollen") or 0, 50.0), ("Brzoza", "tree", r.get("birch_pollen") or 0, 90.0), ("Olcha", "tree", r.get("alder_pollen") or 0, 90.0), ("Bylica", "flower", r.get("mugwort_pollen") or 0, 40.0)):
-            pct = min(100, int(round((float(val) / mx) * 100)))
-            if pct > 0 and (pollen is None or pct > pollen[2]):
-                pollen = (name, kind, pct)
-    except Exception:
-        pass
-    p_diff = abs(pressure - p_prev)
-    biomet = ("Niekorzystny", "☹️") if (wmo_code in (95, 96, 99, 65, 75, 82, 86) or p_diff >= 3.5 or wind_spd >= 38) else (("Obojętny", "😐") if (wmo_code in (51, 53, 55, 61, 63, 71, 73, 80, 81, 45, 48) or p_diff >= 1.5 or wind_spd >= 22) else ("Korzystny", "😊"))
-    return aq_label, pm25, pollen, biomet
+        for k,(v,source) in imgw(now).items():
+            out['current'][k]=v; out['parameter_sources'][k]=source
+            if k=='temperature_2m': out['temperature_source']=source
+    except Exception as e: print(f'IMGW: {e}')
+    for d in range(7):
+        try:
+            day=now.date()+datetime.timedelta(days=d); obs=ephem.Observer(); obs.lat,obs.lon=str(LAT),str(LON)
+            obs.date=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC).replace(tzinfo=None)
+            for k,fn in [('sunrise',obs.next_rising),('sunset',obs.next_setting)]: out['daily'][k][d]=fn(ephem.Sun()).datetime().replace(tzinfo=UTC).astimezone(TZ).isoformat()
+        except Exception as e: print(f'Słońce: {e}')
+    return out
 
-    aq_label, pm25, pollen = "Dobra", 12, None
+def gios_air(now):
+    # Discover local stations dynamically; do not assume historical sensor IDs.
+    root='https://api.gios.gov.pl/pjp-api/v1/rest'
+    stations=get_json(root+'/station/findAll',params={'size':500})
+    rows=stations.get('Lista stacji pomiarowych',[]) if isinstance(stations,dict) else []
+    local=[]
+    for row in rows:
+        if str(row.get('Nazwa miasta','')).casefold()!='grudziądz': continue
+        lat=number(row.get('WGS84 φ N')); lon=number(row.get('WGS84 λ E'))
+        if lat is not None and lon is not None:
+            local.append(((lat-LAT)**2+((lon-LON)*math.cos(math.radians(LAT)))**2,row))
+    for _,row in sorted(local,key=lambda x:x[0]):
+        sid=row.get('Identyfikator stacji')
+        sensors=get_json(root+'/station/sensors/'+str(sid),params={'size':100})
+        for sensor in sensors.get('Lista stanowisk pomiarowych dla podanej stacji',[]):
+            if sensor.get('Wskaźnik - kod')!='PM2.5': continue
+            data=get_json(root+'/data/getData/'+str(sensor['Identyfikator stanowiska']),params={'size':24})
+            for entry in data.get('Lista danych pomiarowych',[]):
+                v=number(entry.get('Wartość'))
+                try: age=(now-stamp(entry['Data'],TZ)).total_seconds()
+                except (KeyError,ValueError,TypeError): continue
+                if v is not None and v>=0 and 0<=age<=7200: return v
+    return None
+
+def fetch_air_pollen_biomet(pressure,p_prev,wind_spd,wmo_code):
+    label,pm,pollen='Brak danych',None,None
     try:
-        r = requests.get(f"https://open-meteo.com{LAT}&longitude={LON}&current=pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen&timezone={TIMEZONE}", timeout=10).json().get("current", {})
-        pm25 = round(r.get("pm2_5") or 12)
-        aq_label = "Znakomita" if pm25 <= 10 else ("Dobra" if pm25 <= 20 else ("Umiarkowana" if pm25 <= 35 else "Zła"))
-        for name, kind, val, mx in (("Trawa", "grass", r.get("grass_pollen") or 0, 50.0), ("Brzoza", "tree", r.get("birch_pollen") or 0, 90.0), ("Olcha", "tree", r.get("alder_pollen") or 0, 90.0), ("Bylica", "flower", r.get("mugwort_pollen") or 0, 40.0)):
-            pct = min(100, int(round((float(val) / mx) * 100)))
-            if pct > 0 and (pollen is None or pct > pollen[2]):
-                pollen = (name, kind, pct)
-    except Exception:
-        pass
-    p_diff = abs(pressure - p_prev)
-    biomet = ("Niekorzystny", "☹️") if (wmo_code in (95, 96, 99, 65, 75, 82, 86) or p_diff >= 3.5 or wind_spd >= 38) else (("Obojętny", "😐") if (wmo_code in (51, 53, 55, 61, 63, 71, 73, 80, 81, 45, 48) or p_diff >= 1.5 or wind_spd >= 22) else ("Korzystny", "😊"))
-    return aq_label, pm25, pollen, biomet
+        j=get_json('https://air-quality-api.open-meteo.com/v1/air-quality',params={'latitude':LAT,'longitude':LON,'current':'pm2_5,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,ragweed_pollen','timezone':'UTC'})['current']
+        if abs((datetime.datetime.now(UTC)-stamp(j['time'])).total_seconds())>7200: raise ValueError('Stare dane CAMS')
+        pm=number(j.get('pm2_5'))
+        if pm is not None and pm>=0: label='CAMS PM2.5'
+        else: pm=None
+        candidates=[(name,kind,number(j.get(key))) for name,kind,key in [('Trawa','grass','grass_pollen'),('Brzoza','tree','birch_pollen'),('Olcha','tree','alder_pollen'),('Bylica','flower','mugwort_pollen'),('Ambrozja','flower','ragweed_pollen')]]
+        pollen=max((x for x in candidates if x[2] is not None and x[2]>=1),key=lambda x:x[2],default=None)
+    except Exception as e: print(f'CAMS: {e}')
+    try:
+        measured=gios_air(datetime.datetime.now(UTC))
+        if measured is not None: label,pm='GIOŚ PM2.5',measured
+    except Exception as e: print(f'GIOŚ: {e}')
+    bio='Brak danych'
+    if None not in (pressure,p_prev,wind_spd,wmo_code):
+        diff=abs(pressure-p_prev)
+        bio='Niekorzystny' if wmo_code in (95,96,99,65,75,82,86) or diff>=3.5 or wind_spd>=38 else 'Obojętny' if wmo_code in (51,53,55,61,63,71,73,80,81,45,48) or diff>=1.5 or wind_spd>=22 else 'Korzystny'
+    return label,pm,pollen,(bio,'')
 
 def get_astro_and_zodiac(now):
+    if ephem is None: return None, False, 'Brak efemeryd', '—', [], '—'
     now_utc = now.astimezone(datetime.timezone.utc)
     obs = ephem.Observer()
     obs.lat, obs.lon, obs.date = str(LAT), str(LON), now_utc.strftime("%Y/%m/%d %H:%M:%S")

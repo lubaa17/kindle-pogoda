@@ -14,10 +14,13 @@ from data_providers import (
 
 def wmo_info(code):
     m = {0:("Słonecznie","Słonecznie"),1:("Przeważnie słonecznie","Przew. słon."),2:("Częściowe zachmurzenie","Małe zachm."),3:("Pochmurno","Pochmurno"),45:("Mgła","Mgła"),48:("Mgła osadzająca szadź","Mgła"),51:("Lekka mżawka","Mżawka"),53:("Umiarkowana mżawka","Mżawka"),55:("Gęsta mżawka","Mżawka"),61:("Słaby deszcz","Słaby deszcz"),63:("Umiarkowany deszcz","Deszcz"),65:("Silny deszcz / ulewa","Ulewa"),68:("Deszcz ze śniegiem","Deszcz/śnieg"),71:("Słaby śnieg","Słaby śnieg"),73:("Opady śniegu","Śnieg"),75:("Silna śnieżyca","Śnieżyca"),80:("Przelotny deszcz","Przel. deszcz"),82:("Gwałtowna ulewa","Ulewa"),85:("Przelotny śnieg","Przel. śnieg"),95:("Burza","Burza"),96:("Burza z gradem","Burza/grad"),99:("Burza z silnym gradem","Burza/grad")}
-    return m.get(code, ("Zachmurzenie", "Zachmurz."))
+    m.update({56:("Marznąca mżawka","Marz. mżawka"),57:("Silna marznąca mżawka","Marz. mżawka"),66:("Marznący deszcz","Marz. deszcz"),67:("Silny marznący deszcz","Marz. deszcz"),77:("Ziarna śnieżne","Ziarna śn."),81:("Przelotny deszcz","Przel. deszcz"),86:("Silny przelotny śnieg","Przel. śnieg")})
+    return m.get(code, ("Brak danych", "—"))
 
 def weather_svg(code, temp_c=15, size=60):
-    sun_c = "#F7F7F7" if (code == 0 and temp_c >= 18) else ("#D4D4D4" if code == 0 else "#BDBDBD")
+    if code is None or code not in (0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,68,71,73,75,77,80,81,82,85,86,95,96,99):
+        return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64"><text x="32" y="36" text-anchor="middle">—</text></svg>'
+    sun_c = "#F7F7F7" if (code == 0 and temp_c is not None and temp_c >= 18) else ("#D4D4D4" if code == 0 else "#BDBDBD")
     c_l, c_d = ("#7A7A7A","#525252") if code in (55,65,67,75,82,86,95,96,99) else (("#A8A8A8","#828282") if code in (53,63,68,73,81) else (("#C8C8C8","#A6A6A6") if code in (51,61,71,80,85) else ("#ECECEC","#CECECE")))
     sun = f'<circle cx="32" cy="32" r="13" fill="{sun_c}" stroke="#111" stroke-width="2.5"/><g stroke="#111" stroke-width="2.5" stroke-linecap="round"><line x1="32" y1="7" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="57"/><line x1="7" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="57" y2="32"/><line x1="14" y1="14" x2="19" y2="19"/><line x1="45" y1="45" x2="50" y2="50"/><line x1="50" y1="14" x2="45" y2="19"/><line x1="19" y1="45" x2="14" y2="50"/></g>'
     psun = f'<circle cx="43" cy="21" r="10" fill="{sun_c}" stroke="#111" stroke-width="2.2"/><g stroke="#111" stroke-width="2.2" stroke-linecap="round"><line x1="43" y1="4" x2="43" y2="8"/><line x1="56" y1="21" x2="60" y2="21"/><line x1="52" y1="11" x2="55" y2="8"/><line x1="33" y1="11" x2="30" y2="8"/></g>'
@@ -25,10 +28,10 @@ def weather_svg(code, temp_c=15, size=60):
     fx = ""
     if code in (45, 48):
         fx = '<g stroke="#111" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="49" x2="52" y2="49"/><line x1="16" y1="54" x2="48" y2="54"/></g>'
-    elif code in (51,53,55,61,63,65,80,81,82):
+    elif code in (51,53,55,56,57,61,63,65,66,67,80,81,82):
         drops = (22,32,42) if code in (51,61,80) else ((19,27,35,43) if code in (53,63,81) else (16,22,28,34,40,46))
         fx = '<g stroke="#111" stroke-width="2.2" stroke-linecap="round">' + "".join(f'<line x1="{x}" y1="47" x2="{x-3}" y2="56"/>' for x in drops) + '</g>'
-    elif code in (71,73,75,85,86):
+    elif code in (71,73,75,77,85,86):
         flakes = (22,32,42) if code in (71,85) else (17,25,33,41,49)
         fx = '<g stroke="#111" stroke-width="1.8" stroke-linecap="round">' + "".join(f'<line x1="{x-3}" y1="52" x2="{x+3}" y2="52"/><line x1="{x}" y1="49" x2="{x}" y2="55"/>' for x in flakes) + '</g>'
     elif code == 68:
@@ -40,50 +43,45 @@ def weather_svg(code, temp_c=15, size=60):
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
 def realistic_moon_img(illum, waxing, size=82):
-    S = 164
-    c = S // 2
-    r = c - 6
-    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    if illum is None: return '<span>Brak danych Księżyca</span>'
+    from pathlib import Path
+    from PIL import ImageOps
+    root = Path(__file__).resolve().parent
+    source = root / '.github' / 'moon.png'
+    if not source.exists():
+        source = root / 'moon.png'
+    S = size * 4
+    c = (S - 1) / 2
+    r = c - 4
+    rim = 4 * 4
+    # Crop inside the existing black outline of the supplied 134x132 image.
+    if not source.exists():
+        return '<span>Brak obrazu Księżyca</span>'
+    texture = Image.open(source).convert('L').crop((15, 12, 126, 123))
+    texture = ImageOps.autocontrast(texture, cutoff=1).resize((S, S), Image.Resampling.LANCZOS)
+    im = Image.new('RGBA', (S, S))
     px = im.load()
-    maria = ((-0.34,-0.22,0.34,132),(0.16,-0.28,0.28,138),(0.28,0.06,0.25,144),(-0.14,0.16,0.29,148),(-0.46,0.12,0.21,136),(0.04,-0.04,0.22,152),(0.12,0.34,0.19,155))
-    craters = ((-0.08,0.58,0.10,235),(0.36,-0.44,0.08,165),(-0.48,-0.36,0.07,160),(0.46,0.38,0.10,170),(0.04,0.34,0.06,165),(-0.26,-0.52,0.06,160),(-0.56,-0.06,0.07,162),(0.55,-0.12,0.06,165),(0.22,0.62,0.05,175),(-0.32,0.44,0.06,168))
-    f = illum / 100.0
-    k = 1.0 - 2.0 * f
+    f = max(0, min(1, illum / 100))
+    sz = 2*f - 1
+    sx = math.sqrt(max(0, 1-sz*sz)) * (1 if waxing else -1)
     for y in range(S):
-        dy = (y - c) / float(r)
-        if abs(dy) > 1.0:
-            continue
-        xe = math.sqrt(max(0.0, 1.0 - dy * dy))
         for x in range(S):
-            dx = (x - c) / float(r)
-            dist = math.sqrt(dx * dx + dy * dy)
-            if dist <= 1.0:
-                val = 232 - int((dist ** 2.1) * 38)
-                for mx, my, mr, mv in maria:
-                    dm = math.sqrt((dx - mx)**2 + (dy - my)**2)
-                    if dm < mr:
-                        b = (1.0 - dm / mr) ** 1.2
-                        val = int(val * (1.0 - 0.52 * b) + mv * (0.52 * b))
-                for cx_p, cy_p, cr_p, cv_p in craters:
-                    dc = math.sqrt((dx - cx_p)**2 + (dy - cy_p)**2)
-                    if dc < cr_p:
-                        val = cv_p - int((1.0 - dc / cr_p) * 18)
-                    elif dc < cr_p + 0.032:
-                        val = min(248, val + 22)
-                tx = k * xe if waxing else -k * xe
-                diff_t = (dx - tx) if waxing else (tx - dx)
-                if diff_t < -0.04:
-                    val = int(val * 0.25)
-                elif diff_t < 0.04:
-                    blend_t = (diff_t + 0.04) / 0.08
-                    val = int(val * (0.25 + 0.75 * blend_t))
-                px[x, y] = (max(0, min(255, val)), max(0, min(255, val)), max(0, min(255, val)), 255)
-    drw = ImageDraw.Draw(im)
-    drw.ellipse((c - r, c - r, c + r, c + r), outline=(17, 17, 17, 255), width=7)
-    im = im.resize((size, size), Image.LANCZOS)
+            dx, dy = (x-c)/r, (y-c)/r
+            q = dx*dx + dy*dy
+            if q > 1:
+                continue
+            if math.sqrt(q) > 1-rim/r:
+                v = 12
+            else:
+                z = math.sqrt(max(0, 1-q))
+                light = dx*sx + z*sz
+                t = texture.getpixel((x,y))
+                v = round(14 + (t*0.82+35-14)*max(0, min(1, light*8))**0.45)
+            px[x,y] = (v,v,v,255)
+    im = im.resize((size,size), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    im.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    im.save(buf, format='PNG')
+    b64 = base64.b64encode(buf.getvalue()).decode('ascii')
     return f'<img src="data:image/png;base64,{b64}" width="{size}" height="{size}" style="flex-shrink:0">'
 
 def zodiac_svg(name):
@@ -107,21 +105,24 @@ def ui_icon(name):
     d = {
         "drop": '<path d="M12 2.5 C12 2.5 5 10.5 5 15.5 A7 7 0 0 0 19 15.5 C19 10.5 12 2.5 12 2.5 Z" fill="#222" stroke="#111" stroke-width="1.5"/>',
         "wind": '<path d="M3 8 H16 A3 3 0 1 0 13 5 M2 13 H19 A3 3 0 1 1 16 16 M5 18 H13" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
-"leaf": '',
-"bio_good": '',
-"bio_ok": '',
-"bio_bad": '',
-"sun_rise": '',
-"sun_set": '',
-"clock": '',
-"salon": '',
-"bed": '',
-"bear": '',
-"tram": '',
-"bus": '',
+"leaf": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 Q2 5 21 3 Q22 20 4 20 M4 20 L16 8"/></g>',
+"bio_good": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 8 H8.2 M16 8 H16.2 M7 14 Q12 20 17 14"/></g>',
+"bio_ok": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 8 H8.2 M16 8 H16.2 M7 16 H17"/></g>',
+"bio_bad": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 8 H8.2 M16 8 H16.2 M7 18 Q12 12 17 18"/></g>',
+"sun_rise": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19 H22 M5 16 A7 7 0 0 1 19 16 M12 10 V2 M8 6 L12 2 L16 6"/></g>',
+"sun_set": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 19 H22 M5 16 A7 7 0 0 1 19 16 M12 2 V10 M8 6 L12 10 L16 6"/></g>',
+"clock": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 6 V12 L16 15"/></g>',
+"salon": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="10" rx="3"/><path d="M4 10 H2 V19 H22 V10 H20 M5 19 V22 M19 19 V22"/></g>',
+"bed": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5 V21 M22 21 V12 Q22 10 20 10 H2 M2 18 H22"/><rect x="4" y="7" width="6" height="5" rx="1"/></g>',
+"bear": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="12" cy="13" r="9"/><path d="M8 11 H8.2 M16 11 H16.2 M10 16 Q12 19 14 16"/></g>',
+"tram": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M8 2 H16 M12 2 V5 M5 12 H19 M8 19 L5 22 M16 19 L19 22 M8 16 H9 M15 16 H16"/></g>',
+"bus": '<g fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="17" rx="3"/><path d="M3 12 H21 M7 16 H9 M15 16 H17 M6 20 V22 M18 20 V22"/></g>',
 }
     sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
     return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
+
+def fmt(v, unit="", digits=0):
+    return "—" if v is None else f"{v:.{digits}f}{unit}"
 
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
@@ -131,56 +132,59 @@ def build_html():
     hourly = w.get("hourly", {})
     daily = w.get("daily", {})
 
-    t_now = round(curr.get("temperature_2m", 0))
-    feels = round(curr.get("apparent_temperature", t_now))
-    hum = round(curr.get("relative_humidity_2m", 50))
-    wind = round(curr.get("wind_speed_10m", 0))
-    press = round(curr.get("surface_pressure", 1013))
-    wmo = curr.get("weather_code", 3)
+    t_now = curr.get("temperature_2m")
+    feels = curr.get("apparent_temperature")
+    hum = curr.get("relative_humidity_2m")
+    wind = curr.get("wind_speed_10m")
+    press = curr.get("pressure_msl")
+    wmo = curr.get("weather_code")
     desc_pl, _ = wmo_info(wmo)
-    p_prev = nth(hourly.get("surface_pressure", ()), max(0, off - 3), press)
-    p_arr = "↗" if press > p_prev + 1 else ("↘" if press < p_prev - 1 else "→")
+    p_prev = w.get("pressure_previous")
+    p_arr = "—" if None in (press,p_prev) else "↗" if press > p_prev + 1 else "↘" if press < p_prev - 1 else "→"
 
     aq_lbl, pm25, pollen, biomet = fetch_air_pollen_biomet(press, p_prev, wind, wmo)
     bio_txt, _ = biomet
-    bio_ico = ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
+    bio_ico = "" if bio_txt == "Brak danych" else ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
     illum, waxing, m_phase, z_title, retro_l, m_sign = get_astro_and_zodiac(now)
     astro_evs = get_aurora_and_events(now)
 
-    p_sum = nth(daily.get("precipitation_sum", ()), 0, 0.0)
-    p_prob = nth(daily.get("precipitation_probability_max", ()), 0, 0)
-    p_type = "Brak opadów" if p_sum == 0 else ("Śnieg" if t_now <= 0 else "Przelotny deszcz")
-
-    sr = str(nth(daily.get("sunrise", ()), 0, "07:00"))[-5:]
-    ss = str(nth(daily.get("sunset", ()), 0, "16:00"))[-5:]
+    amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
+    probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
+    p_sum = sum(amounts) if all(v is not None for v in amounts) else None
+    p_prob = max(probs) if all(v is not None for v in probs) else None
+    p_type = desc_pl if wmo is not None and wmo >= 51 else "Brak opadów" if wmo is not None else "Brak danych"
+    def clock(v):
+        return datetime.datetime.fromisoformat(v).strftime("%H:%M") if v else "—"
+    sr = clock(nth(daily.get("sunrise", ()), 0))
+    ss = clock(nth(daily.get("sunset", ()), 0))
     try:
         dur = datetime.datetime.strptime(ss, "%H:%M") - datetime.datetime.strptime(sr, "%H:%M")
         dur_txt = f"{dur.seconds//3600} godz. {(dur.seconds%3600)//60} min."
     except Exception:
-        dur_txt = "8 godz. 0 min."
-
-    h_temps = [round(nth(hourly.get("temperature_2m", ()), off + i + 1, t_now)) for i in range(5)]
-    h_codes = [nth(hourly.get("weather_code", ()), off + i + 1, 3) for i in range(5)]
-    h_prec = [float(nth(hourly.get("precipitation", ()), off + i + 1, 0.0) or 0.0) for i in range(5)]
-    h_lbls = [str(nth(hourly.get("time", ()), off + i + 1, "12:00"))[-5:] for i in range(5)]
-    tmin_h, tmax_h = min(h_temps), max(h_temps)
-    span_h = max(1, tmax_h - tmin_h)
+        dur_txt = "—"
+    h_temps = [nth(hourly.get("temperature_2m", ()), off+i+1) for i in range(5)]
+    h_codes = [nth(hourly.get("weather_code", ()), off+i+1) for i in range(5)]
+    h_prec = [nth(hourly.get("precipitation", ()), off+i+1) for i in range(5)]
+    h_lbls = [clock(nth(hourly.get("time", ()), off+i+1)) for i in range(5)]
+    valid = [v for v in h_temps if v is not None]
+    tmin_h, tmax_h = (min(valid),max(valid)) if valid else (0,0)
+    span_h = max(1,tmax_h-tmin_h)
     xs = [int(28 + i * 55.75) for i in range(5)]
-    ys = [44 - int(((ht - tmin_h) / span_h) * 20) for ht in h_temps]
+    ys = [44 - int(((ht - tmin_h) / span_h) * 20) if ht is not None else 44 for ht in h_temps]
 
     bars_html = ""
     for i in range(5):
-        if h_prec[i] > 0:
+        if h_prec[i] is not None and h_prec[i] > 0:
             bh = min(38, max(6, int(h_prec[i] * 12)))
             hc = h_codes[i]
-            cls = "bar-snow" if hc in (71,73,75,85,86) else ("bar-sleet" if hc == 68 else "bar-rain")
+            cls = "bar-snow" if hc in (71,73,75,77,85,86) else ("bar-sleet" if hc == 68 else "bar-rain" if hc in (51,53,55,56,57,61,63,65,66,67,80,81,82) else "bar-unknown")
             bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-1}px;height:{bh}px"></div>'
 
     x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
-    pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5))
-    poly_str = f"{x_first},62 {pts_str} {x_last},62"
-    dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{h_temps[i]}°C</text>' for i in range(5))
-    h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
+    pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5)) if len(valid)==5 else ""
+    poly_str = f"{x_first},62 {pts_str} {x_last},62" if pts_str else ""
+    dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{fmt(h_temps[i], "°C")}</text>' for i in range(5) if h_temps[i] is not None)
+    h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}{"*" if h_prec[i] is None else ""}</b>{weather_svg(h_codes[i], h_temps[i], 34)}</div>' for i in range(5))
 
     dni_s = ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")
     days_html = ""
@@ -188,23 +192,24 @@ def build_html():
         dt_d = now + datetime.timedelta(days=d)
         wd = dt_d.weekday()
         d_cls = "dcol sat" if wd == 5 else ("dcol sun" if wd == 6 else "dcol")
-        dc = nth(daily.get("weather_code", ()), d, 3)
-        tmax = round(nth(daily.get("temperature_2m_max", ()), d, t_now))
-        tmin = round(nth(daily.get("temperature_2m_min", ()), d, t_now))
-        d_psum = float(nth(daily.get("precipitation_sum", ()), d, 0.0) or 0.0)
+        dc = nth(daily.get("weather_code", ()), d)
+        tmax = nth(daily.get("temperature_2m_max", ()), d)
+        tmin = nth(daily.get("temperature_2m_min", ()), d)
+        d_psum = nth(daily.get("precipitation_sum", ()), d)
         d_bar = '<div class="dbar-wrap"></div>'
-        if d_psum > 0:
+        if d_psum is None: d_bar = '<div class="dbar-wrap">—</div>'
+        elif d_psum > 0:
             dbh = min(22, max(6, int(d_psum * 4)))
             db_cls = "bar-snow" if dc in (71,73,75,85,86) else ("bar-sleet" if dc == 68 else "bar-rain")
             d_bar = f'<div class="dbar-wrap"><div class="dbar {db_cls}" style="height:{dbh}px"></div></div>'
         _, short_d = wmo_info(dc)
-        days_html += f'<div class="{d_cls}"><div class="dname">{dni_s[wd]}</div><div class="dtemp"><b>{tmax}°</b><span>/{tmin}°</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{short_d}</div></div>'
+        days_html += f'<div class="{d_cls}"><div class="dname">{dni_s[wd]}</div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
 
     allergy_html = ""
     if pollen:
         p_name, p_kind, p_pct = pollen
         p_svg = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><path d="M5 21 C5 12 3 7 2 4 M11 21 C11 10 11 5 12 2 M17 21 C17 11 19 6 21 3" stroke="#111" stroke-width="2.4" fill="none"/></svg>' if p_kind == "grass" else '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-2px"><circle cx="12" cy="12" r="4" fill="#444"/><circle cx="12" cy="5" r="3" fill="#BBB" stroke="#111"/><circle cx="12" cy="19" r="3" fill="#BBB" stroke="#111"/><circle cx="5" cy="12" r="3" fill="#BBB" stroke="#111"/><circle cx="19" cy="12" r="3" fill="#BBB" stroke="#111"/></svg>'
-        allergy_html = f' &bull; Alergia: {p_svg} <b>{p_name} {p_pct}%</b>'
+        allergy_html = f' &bull; Pyłki: {p_svg} <b>{p_name} {fmt(p_pct)} ziaren/m³</b>'
 
     astro_cls = "astro-txt" if astro_evs else "astro-txt centered"
     astro_sub = f'<div class="aev">✨ <b>{nth(astro_evs[0], 0)}</b>: {nth(astro_evs[0], 1)}</div>' if astro_evs else ""
@@ -228,21 +233,24 @@ def build_html():
     im = IMIENINY_SAMPLE.get((now.month, now.day), "")
     sp = SPECIAL_DAYS.get((now.month, now.day), "")
     top_txt = f"• {dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year} • Akt. {now.strftime('%H:%M')}" + (f" • Im. {im}" if im else "") + (f" • {sp}" if sp else "")
-    bat_pct = int(os.getenv("KINDLE_BAT", "84"))
+    try:
+        bat_pct = int(os.getenv("KINDLE_BAT", ""))
+        if not 0 <= bat_pct <= 100: raise ValueError()
+    except ValueError: bat_pct = None
 
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
     <div class="top">
       <div class="top-l"><b>{CITY_NAME}</b> {top_txt}</div>
-      <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct}%"></div><span class="bat-txt">{bat_pct}%</span></div><div class="bat-tip"></div></div>
+      <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{t_now}°C</div>{weather_svg(wmo, t_now, 152)}</div>
-        <div class="desc-big">{desc_pl}</div>
+        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div>{weather_svg(wmo, t_now, 152)}</div>
+        <div class="desc-big">{desc_pl} · {w.get("temperature_source","—")} / {w.get("source","—")}</div>
         <div class="det">
-          <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; Prawdop.: <b>{p_prob}%</b> &bull; Ilość: <b>{p_sum} mm</b></div>
-          <div>{ui_icon('wind')} Odczuwalna: <b>{feels}°C</b> &bull; Wiatr: <b>{wind} km/h</b> &bull; Ciśn.: <b>{press} hPa {p_arr}</b></div>
-          <div>{ui_icon('leaf')} Powietrze: <b>{aq_lbl} ({pm25} µg/m³)</b> &bull; Wilg.: <b>{hum}%</b> &bull; Biomet: {bio_ico} <b>{bio_txt}</b>{allergy_html}</div>
+          <div>{ui_icon('drop')} Opady: <b>{p_type}</b> &bull; 5h max: <b>{fmt(p_prob,"%")}</b> &bull; Suma 5h: <b>{fmt(p_sum," mm",1)}</b></div>
+          <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")}</b> &bull; MSL: <b>{fmt(press," hPa")} {p_arr}</b></div>
+          <div>{ui_icon('leaf')} Powietrze: <b>{aq_lbl} ({fmt(pm25," µg/m³")})</b> &bull; Wilg.: <b>{fmt(hum,"%")}</b> &bull; Biomet (szac.): {bio_ico} <b>{bio_txt}</b>{allergy_html}</div>
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
@@ -263,7 +271,7 @@ def build_html():
       </div>
     </div>
     <div class="mzk">
-      <div class="mzk-c1">{ui_icon('tram')} <b>Chełmińska (L2 → Tarpno) [{mzk_day}]:</b><br><b>{tram_txt}</b></div>
+      <div class="mzk-c1">{ui_icon('tram')} <b>Chełmińska (L2 → Tarpno) [{mzk_day}, arch.]:</b><br><b>{tram_txt}</b></div>
       <div class="mzk-c2">{ui_icon('bus')} <b>Śniadeckich:</b><br>{sn_txt}</div>
       <div class="mzk-c3">{ui_icon('bus')} <b>Korczaka - Wysp.:</b><br>{ko_txt}</div>
     </div></body></html>"""
@@ -274,9 +282,9 @@ if __name__ == "__main__":
     build_html()
     cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
     try:
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, timeout=60)
     except Exception:
-        cmd = ["chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-        subprocess.run(cmd, check=True)
-    Image.open("raw.png").convert("L").save("weather.png")
+        cmd = [__import__("shutil").which("chromium") or __import__("shutil").which("google-chrome") or "chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
+        subprocess.run(cmd, check=True, timeout=60)
+    Image.open("raw.png").convert("L").point([round(i/17)*17 for i in range(256)]).save("weather.png")
     print("Gotowe!")
