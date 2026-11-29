@@ -1,0 +1,22 @@
+name: Diagnostyka koniunkcji 06A.3.2
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ephem==4.2.1
+      - run: python -m unittest test_lunar_conjunctions
+      - run: python test_real_conjunctions.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raport-06A32
+          path: diagnostic_report/
