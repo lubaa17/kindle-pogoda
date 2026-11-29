@@ -41,15 +41,8 @@ def weather_svg(code, temp_c=15, size=60):
 def photo_moon_svg(illum, waxing, size=78):
     b64 = ""
     if os.path.exists("moon.png"):
-        m_im = Image.open("moon.png").convert("RGB")
-        bg = Image.new("RGB", m_im.size, m_im.getpixel((0, 0)))
-        diff = ImageChops.difference(m_im, bg).convert("L").point(lambda p: 255 if p > 18 else 0)
-        bbox = diff.getbbox()
-        if bbox:
-            m_im = m_im.crop(bbox)
-        buf = io.BytesIO()
-        m_im.save(buf, format="PNG")
-        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        with open("moon.png", "rb") as mf:
+            b64 = base64.b64encode(mf.read()).decode("ascii")
     f = illum / 100.0
     rx = abs(1.0 - 2.0 * f) * 44
     s1 = 0 if waxing else 1
@@ -59,8 +52,9 @@ def photo_moon_svg(illum, waxing, size=78):
         shadow = '<circle cx="50" cy="50" r="44" fill="#111" opacity="0.82"/>'
     elif illum < 97:
         shadow = f'<path d="M50,6 A44,44 0 0,{s1} 50,94 A{rx:.1f},44 0 0,{s2} 50,6 Z" fill="#111" opacity="0.76"/>'
-    img_tag = f'<image href="data:image/png;base64,{b64}" x="4" y="4" width="92" height="92" preserveAspectRatio="xMidYMid slice"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
+    img_tag = f'<image href="data:image/png;base64,{b64}" x="-16" y="-16" width="132" height="132" preserveAspectRatio="xMidYMid slice"/>' if b64 else '<circle cx="50" cy="50" r="44" fill="#CCC"/>'
     return f'<svg width="{size}" height="{size}" viewBox="0 0 100 100"><defs><clipPath id="mClip"><circle cx="50" cy="50" r="44"/></clipPath></defs><g clip-path="url(#mClip)">{img_tag}{shadow}</g><circle cx="50" cy="50" r="44" fill="none" stroke="#111" stroke-width="4"/></svg>'
+
 
 def zodiac_svg(name):
     glyphs = {
@@ -96,8 +90,9 @@ def ui_icon(name):
 "tram": '',
 "bus": '',
 }
-    sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "18")
+        sz = "36" if name in ("salon", "bed", "bear") else ("26" if name in ("sun_rise", "sun_set", "clock") else "17")
     return f'<svg width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
+
 
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
@@ -225,9 +220,10 @@ def build_html():
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div>{bars_html}<svg width="279" height="68" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#999" stop-opacity="0.65"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hcols">{h_cols}</div></div>
         <div class="astro">{photo_moon_svg(illum, waxing, 78)}<div><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
         <div class="rooms">
-          <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{DEFAULT_SALON} / {DEFAULT_SALON}</b></div>
+                    <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{DEFAULT_SALON} / {DEFAULT_SALON}</b></div>
           <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{DEFAULT_SYPIALNIA} / {DEFAULT_SYPIALNIA}</b></div>
           <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{DEFAULT_DZIECKO} / {DEFAULT_DZIECKO}</b></div>
+
           <div class="rcell zcell">{zodiac_svg(z_name_txt)}<div class="zname">{z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{m_sign}</div></div>
         </div>
       </div>
