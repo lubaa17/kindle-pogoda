@@ -1,5 +1,4 @@
 requests
 Pillow
 ephem
-imieniny
 beautifulsoup4
