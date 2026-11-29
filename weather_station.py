@@ -68,8 +68,8 @@ def ui_icon(name):
         "bear": '<svg width="20" height="20" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="18" cy="6" r="3.5" fill="#CCC" stroke="#111" stroke-width="1.8"/><circle cx="12" cy="13" r="8" fill="#EAEAEA" stroke="#111" stroke-width="2"/><circle cx="9.5" cy="11.5" r="1.2" fill="#111"/><circle cx="14.5" cy="11.5" r="1.2" fill="#111"/><ellipse cx="12" cy="15" rx="2.5" ry="1.8" fill="#111"/></svg>',
         "tram": '<svg width="16" height="16" viewBox="0 0 20 20" style="vertical-align:-3px"><path d="M7 3 L12 1 L9 4" stroke="#111" stroke-width="1.6" fill="none"/><rect x="3" y="4" width="14" height="12" rx="2" fill="#FFF" stroke="#111" stroke-width="1.8"/><rect x="5" y="6" width="10" height="4" fill="#CCC"/><circle cx="6.5" cy="17" r="1.5" fill="#111"/><circle cx="13.5" cy="17" r="1.5" fill="#111"/></svg>',
 "bus": '',
-}
-return icons.get(name, "")
+    }
+    return icons.get(name, "")
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
