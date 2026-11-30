@@ -9,7 +9,7 @@ css=Path('style.css').read_text(); cases=[]
 phases=[(0,True,'Nów'),(15,True,'Przybywający sierp'),(50,True,'Pierwsza kwadra'),(85,True,'Garbaty przybywający'),(100,True,'Pełnia'),(100,True,'Pełnia Grzybiarzy'),(100,True,'Superpełnia'),(75,False,'Garbaty ubywający'),(50,False,'Ostatnia kwadra'),(10,False,'Malejący sierp')]
 events=[('Zorza polarna','Kp 9 · pozostały 2 godz.'),('Perseidy','ZHR 100'),('Możliwe obłoki srebrzyste','za 1 godz.'),('Księżyc + Jowisz','3,2°'),('ISS','22:15'),('Kometa','22:40')]
 zodiacs=['Baran','Byk','Bliźnięta','Rak','Lew','Panna','Waga','Skorpion','Strzelec','Koziorożec','Wodnik','Ryby']
-def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None,hourly_codes=None,hourly_precipitation=None):
+def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None,hourly_codes=None,hourly_precipitation=None,full_board=False):
  w=d.blank(now); w.update(source='TEST',temperature_source='TEST',pressure_previous=1000)
  w['current'].update(temperature_2m=temp,apparent_temperature=temp-8,relative_humidity_2m=99,wind_speed_10m=89,wind_direction_10m=225,pressure_msl=987,weather_code=code)
  w['hourly'].update(temperature_2m=[temp+i for i in range(12)],weather_code=[code]*12,precipitation=([0,12,8,4,15,1]*2 if load else [0]*12),precipitation_probability=[100 if load else 0]*12)
@@ -25,6 +25,16 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  i,wa,name=phase;s.get_astro_and_zodiac=lambda n:(i,wa,f'{name} • {i}%','♌ '+z,['☿ Merkury (R)','♀ Wenus (R)','♂ Mars (R)'] if load==2 else [],'☽ w Skorpionie')
  s.get_aurora_and_events=lambda n,hourly=None:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
  s.departure_board=lambda n: (([( (n,"2","Tarpno"))] if load else [], [(n,"12","Poniatowskiego")] if load else [], []), [False]*3, False)
+ if full_board:
+  def departures(n):
+   def trip(minutes,line,direction):
+    return n + datetime.timedelta(minutes=minutes), line, direction
+   return ([
+    [trip(2,"2","Tarpno"),trip(12,"2","Tarpno")],
+    [trip(6,"12","Poniatowskiego"),trip(22,"12","Poniatowskiego")],
+    [trip(3,"4","Lipowa"),trip(10,"19","Poniatowskiego"),trip(16,"21","Przychodnie")],
+   ],[False]*3,True)
+  s.departure_board=departures
  s.DEFAULT_SALON=('24°C','65%') if load else ('—','—');s.DEFAULT_SYPIALNIA=s.DEFAULT_DZIECKO=s.DEFAULT_SALON
  os.environ['KINDLE_BAT']='8' if load==2 else '100';s.build_html()
  page=Path('dashboard.html').read_text().replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
@@ -61,6 +71,8 @@ if "--precipitation-preview" in sys.argv:
  s.render_png("podglad-opadow.png")
  render("Opady — deszcz ze śniegiem",code=68,load=1,hourly_codes=codes,hourly_precipitation=[0,0.4,0.4,0.4,0.4,0.4]*2)
  s.render_png("podglad-malych-opadow.png")
+ render("Pełne obciążenie — wszystkie sekcje",code=99,load=2,hourly_codes=codes,full_board=True)
+ s.render_png("podglad-pelne-obciazenie.png")
 
  # Exercise geometry in the same Chromium and with the production CSS and script.
  from bs4 import BeautifulSoup
