@@ -134,28 +134,18 @@ def place_precipitation(motif, x, y, scale):
     return f'<g transform="translate({x} {y}) scale({scale})">{motif}</g>'
 
 
-def precipitation_bar(code, height):
+def precipitation_bar(code):
     if code in RAIN_CODES:
-        label, motifs = "Deszcz", (RAINDROP, RAINDROP)
+        style, label = "rain", "Deszcz"
     elif code in SNOW_CODES:
-        label, motifs = "Śnieg", (SNOWFLAKE, SNOWFLAKE)
+        style, label = "snow", "Śnieg"
     elif code == 68:
-        label, motifs = "Deszcz ze śniegiem", (RAINDROP, SNOWFLAKE)
+        style, label = "sleet", "Deszcz ze śniegiem"
     elif code in HAIL_CODES:
-        label, motifs = "Grad", (HAILSTONE, HAILSTONE)
+        style, label = "hail", "Grad"
     else:
-        return '<div class="bar-unknown" style="height:100%" aria-label="Nieokreślony rodzaj opadu"></div>'
-
-    rows = max(1, (height-1)//8)
-    scale = min(0.68, (height-0.8)/11)
-    symbols = []
-    for row in range(rows):
-        y = (row+0.5)*height/rows
-        symbols.extend(place_precipitation(motif, x, y, scale)
-                       for x, motif in zip((5, 13), motifs))
-    return (f'<svg class="precipitation-fill" width="18" height="{height}" viewBox="0 0 18 {height}" '
-            f'role="img" aria-label="{label}"><rect x=".45" y=".45" width="17.1" height="{height-.9}" '
-            f'rx="1.1" fill="#F5F5F5" stroke="#555" stroke-width=".9"/>{"".join(symbols)}</svg>')
+        style, label = "unknown", "Nieokreślony rodzaj opadu"
+    return f'<div class="precipitation-fill bar-{style}" role="img" aria-label="{label}"></div>'
 
 
 def weather_svg(code, temp_c=15, size=60):
@@ -362,7 +352,7 @@ def build_html():
             bh = min(28, max(4, int(h_prec[i] * 12)))
             hc = nth(hourly.get('precipitation_code', ()), off+i+1, h_codes[i])
             bars_html += (f'<div class="pbar" style="left:{xs[i]-9}px;height:{bh}px">'
-                          f'{precipitation_bar(hc, bh)}</div>')
+                          f'{precipitation_bar(hc)}</div>')
 
     x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5)) if len(valid)==5 else ""
@@ -385,7 +375,7 @@ def build_html():
         elif d_psum > 0:
             dbh = min(22, max(6, int(d_psum * 4)))
             d_bar = (f'<div class="dbar-wrap"><div class="dbar" style="height:{dbh}px">'
-                     f'{precipitation_bar(dc, dbh)}</div></div>')
+                     f'{precipitation_bar(dc)}</div></div>')
         _, short_d = wmo_info(dc)
         days_html += f'<div class="{d_cls}"><div class="dhead"><div class="dname">{dni_s[wd]}</div><div class="ddate">{dt_d:%d.%m}</div></div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
 
@@ -409,9 +399,11 @@ def build_html():
             continue
         times = []
         for when, line, direction in departures:
-            times.append(f'<span class="mzk-trip" style="white-space:nowrap"><span class="badge">L{line}</span> '
-                         f'<b>{when.astimezone(now.tzinfo):%H:%M}</b>'
-                         + (f'→{html_lib.escape(direction[:5])}' if i != 1 else "") + "</span>")
+            clock = when.astimezone(now.tzinfo).strftime("%H:%M")
+            headsign = (f'<span class="mzk-direction">→{html_lib.escape(direction)}</span>'
+                        if i != 1 else "")
+            times.append(f'<span class="mzk-trip"><span class="badge">L{line}</span> '
+                         f'<b>{clock}</b>{headsign}</span>')
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
         if times:
@@ -508,16 +500,47 @@ def build_html():
         if (last && parts.length > 2) last.classList.add('top-truncate');
         if (bar.scrollWidth > bar.clientWidth && parts.length > 3) parts[2].classList.add('top-truncate');
       }};
+      const fitTemperature = () => {{
+        const temperature = document.querySelector('.temp-big');
+        const row = temperature.parentElement;
+        const style = getComputedStyle(row);
+        const budget = row.clientWidth - parseFloat(style.paddingLeft)
+          - parseFloat(style.paddingRight) - parseFloat(style.columnGap) - 116;
+        const range = document.createRange();
+        range.selectNodeContents(temperature);
+        const width = range.getBoundingClientRect().width;
+        if (width > budget) {{
+          const size = parseFloat(getComputedStyle(temperature).fontSize);
+          temperature.style.fontSize = `${{Math.floor(size * budget / width)}}px`;
+        }}
+      }};
       fit();
+      fitTemperature();
       document.fonts.ready.then(() => {{
         fit();
+        fitTemperature();
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('[class^="mzk-c"]');
         const limit = mzk.clientHeight - 8;
         for (const column of groups) {{
-          column.style.flexGrow = '1';
           if (column.scrollHeight <= limit) continue;
+          const directions = [...column.querySelectorAll('.mzk-direction')];
+          const full = directions.map(direction => direction.textContent);
+          const longest = Math.max(0, ...full.map(name => name.length));
+          for (let max = longest - 1; max >= 7 && column.scrollHeight > limit; --max) {{
+            for (const [i, direction] of directions.entries()) {{
+              direction.textContent = full[i].length <= max ? full[i] : full[i].slice(0, max - 1).trimEnd() + '…';
+            }}
+          }}
+          if (column.scrollHeight <= limit) {{
+            for (const [i, direction] of directions.entries()) {{
+              const short = direction.textContent;
+              direction.textContent = full[i];
+              if (column.scrollHeight > limit) direction.textContent = short;
+            }}
+            continue;
+          }}
           const trips = [...column.querySelectorAll('.mzk-trip')];
           if (!trips.length) continue;
           const more = document.createElement('span');
@@ -526,6 +549,12 @@ def build_html():
           while (column.scrollHeight > limit && trips.length) {{
             trips.pop().remove();
             more.textContent = ' +' + (++hidden);
+          }}
+          for (const [i, direction] of directions.entries()) {{
+            if (!direction.isConnected) continue;
+            const short = direction.textContent;
+            direction.textContent = full[i];
+            if (column.scrollHeight > limit) direction.textContent = short;
           }}
         }}
       }});

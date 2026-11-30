@@ -335,3 +335,9 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 - Śnieg: sześciopromienne płatki z rozgałęzieniami. Deszcz ze śniegiem łączy krople i płatek w jednej ikonie. Grad w burzy ma kształt oszlifowanej bryłki lodu.
 - Słupki godzinowe i dzienne używają wspólnego wzoru zależnego od kodu opadu: krople, płatki, kropla obok płatka lub bryłki gradu. Dla nierozpoznanego rodzaju pozostaje osobna szara sygnatura. Wysokości słupków zachowują dotychczasową skalę.
 - Dwa podglądy diagnostyczne używają kontrolowanych danych testowych, żeby zestawić wszystkie rodzaje opadów oraz sprawdzić czytelność bardzo niskich słupków. Obraz pogody nadal powstaje z rzeczywistych danych.
+
+### RC5 — czytelność opadów, bieżąca temperatura i MZK
+
+- Słupki pokazują typ jasnością wypełnienia: ciemny deszcz, jasny śnieg, średnioszary grad. Dla kodu mieszanego deszczu ze śniegiem zastosowano skośne pasy w odcieniach obu opadów. Zestaw kodów nie rozróżnia osobnego opadu śniegu z gradem. Wysokość słupka wynika z tej samej skali.
+- Duży piktogram ustawiono niżej, w węższym polu. Pole temperatury dostaje szerokość potrzebną do wyświetlenia tekstu, a skrajnie długi odczyt może zmniejszyć czcionkę. Płatki i krople zachowują swój kształt.
+- Kierunki MZK zaczynają od pełnych nazw. Dłuższe nazwy dostają wielokropek po wyczerpaniu miejsca. Mechanizm próbuje przywrócić pełne nazwy, gdy skrócenie innych odjazdów zwolni miejsce.

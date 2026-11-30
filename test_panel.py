@@ -62,6 +62,52 @@ if "--precipitation-preview" in sys.argv:
  render("Opady — deszcz ze śniegiem",code=68,load=1,hourly_codes=codes,hourly_precipitation=[0,0.4,0.4,0.4,0.4,0.4]*2)
  s.render_png("podglad-malych-opadow.png")
 
+ # Exercise geometry in the same Chromium and with the production CSS and script.
+ from bs4 import BeautifulSoup
+ import subprocess
+ soup = BeautifulSoup(Path("dashboard.html").read_text(), "html.parser")
+ shell = str(soup.select_one(".curr-row"))
+ script = soup.find("script").string
+ codes = [None, 0, 1, 2, 3, 45, 48, *s.RAIN_CODES, *s.SNOW_CODES, 68, 95, *s.HAIL_CODES]
+ temperatures = [-100, -99, -12, -1, 0, 9, 40, 99, 100, None]
+ combinations = [[s.fmt(value, "°C"),s.weather_svg(code,value,192)] for value in temperatures for code in codes]
+ geometry_js = """
+ const row = document.querySelector('.curr-row');
+ const program = () => {PRODUCTION_SCRIPT};
+ document.fonts.ready.then(() => {
+   const failures = [];
+   const cases = CASES;
+   for (const [temperature, icon] of cases) {
+     row.querySelector('.temp-big').textContent = temperature;
+     row.querySelector('.temp-big').style.fontSize = '';
+     row.querySelector('.hero-icon').innerHTML = icon;
+     program();
+     const text = document.createRange();
+     text.selectNodeContents(row.querySelector('.temp-big'));
+     const glyphs = text.getBoundingClientRect();
+     const box = row.querySelector('.hero-icon').getBoundingClientRect();
+     if (box.left - glyphs.right < 7 || box.width < 114 || box.right > row.getBoundingClientRect().right)
+       failures.push([temperature, box.left - glyphs.right, box.width]);
+   }
+   const output = document.createElement('pre');
+   output.id = 'geometry-result';
+   output.textContent = JSON.stringify({cases: cases.length, failures});
+   document.body.append(output);
+ });
+ """
+ geometry_js = geometry_js.replace("PRODUCTION_SCRIPT", script).replace("CASES", json.dumps(combinations))
+ filename = Path("test-geometrii.html")
+ filename.write_text(f'<!doctype html><meta charset="utf-8"><style>{css}</style>'
+                     f'<div class="main"><div class="left-col">{shell}</div></div>'
+                     f'{soup.select_one(".top")}<script>{geometry_js}</script>',encoding="utf-8")
+ result = subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu","--dump-dom",
+                          filename.resolve().as_uri()],capture_output=True,text=True,check=True,timeout=60)
+ evidence = BeautifulSoup(result.stdout,"html.parser").select_one("#geometry-result")
+ assert evidence is not None, "Brak wyniku kontroli geometrii w Chromium"
+ report = json.loads(evidence.get_text())
+ assert not report["failures"], report
+ print("Sprawdzone kombinacje ikony i temperatury:", report["cases"])
+
 # Self-contained iframe keeps original dashboard CSS and JS isolated.
 Path('Kindle_panel_diagnostyczny.html').write_text('''<!doctype html><meta charset=utf-8><title>Kindle – panel diagnostyczny</title><style>body{font:16px system-ui;background:#eee;margin:16px}iframe{width:800px;height:600px;border:1px solid #999;background:white}select,button{font:inherit;padding:8px}p{max-width:800px}</style><h1>Kindle – panel diagnostyczny</h1><p>Dane syntetyczne, nie prognoza. Wybierz scenariusz. Dashboard 800 × 600.</p><select id=s></select> <button id=prev>←</button> <button id=next>→</button><p id=status></p><iframe id=f title="Dashboard"></iframe><script>const cases='''+json.dumps(cases,ensure_ascii=False).replace('</','<\\/')+''';const s=document.querySelector('#s'),f=document.querySelector('#f');cases.forEach((c,i)=>s.add(new Option(c[0],i)));function show(){f.srcdoc=cases[+s.value][1];document.querySelector('#status').textContent=(+s.value+1)+' / '+cases.length;}s.onchange=show;prev.onclick=()=>{s.selectedIndex=(s.selectedIndex+cases.length-1)%cases.length;show()};next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%cases.length;show()};s.selectedIndex=cases.length-3;show();</script>''',encoding='utf8')
 print('Scenariusze:',len(cases))
