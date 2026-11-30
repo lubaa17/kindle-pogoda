@@ -7,7 +7,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .bat-fill { position: absolute; left: 1px; top: 1px; bottom: 1px; background: #FFF; }
 .bat-txt { position: relative; z-index: 2; font-size: 9.5px; font-weight: bold; mix-blend-mode: difference; color: #FFF; }
 .bat-tip { width: 3px; height: 8px; background: #FFF; border-radius: 0 1px 1px 0; margin-left: 1px; }
-.main { display: grid; grid-template-columns: 475px 295px; gap: 10px; padding: 6px 10px 6px 10px; flex: 1; }
+.main { display: grid; grid-template-columns: 475px 295px; grid-template-rows: minmax(0, 1fr); gap: 10px; padding: 6px 10px 6px 10px; flex: 1; }
 .left-col { display: flex; flex-direction: column; height: 100%; }
 .curr-row { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 8px; height: 138px; }
 .temp-big { font-size: 96px; font-weight: bold; line-height: 1; letter-spacing: -3px; }
@@ -26,7 +26,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .dbar-wrap { width: 22px; height: 24px; display: flex; align-items: flex-end; justify-content: center; }
 .dbar { width: 18px; border-radius: 2px 2px 0 0; }
 .ddesc { font-size: 10px; line-height: 1.15; }
-.right-col { display: flex; flex-direction: column; height: 100%; justify-content: space-between; }
+.right-col { display: grid; grid-template-rows: 154px 112px minmax(0, 1fr); gap: 6px; min-height: 0; }
 .hbox { background: #E4E4E4; border-radius: 12px; padding: 8px; position: relative; height: 154px; overflow: hidden; }
 .hgrid { position: absolute; inset: 8px; display: grid; grid-template-columns: repeat(5, 1fr); pointer-events: none; }
 .hgrid div { border-right: 1px solid #CCCCCC; height: 100%; }
@@ -43,7 +43,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .astro-txt { display: flex; flex-direction: column; justify-content: center; flex: 1; }
 .astro-txt.centered { align-items: center; text-align: center; }
 .aev { font-size: 11px; margin-top: 4px; background: #E2E2E2; padding: 3px 6px; border-radius: 5px; border-left: 3px solid #111; }
-.rooms { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; background: #E0E0E0; border-radius: 12px; height: 248px; border: 1px solid #BDBDBD; overflow: hidden; }
+.rooms { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; background: #E0E0E0; border-radius: 12px; height: 248px; max-height: 100%; min-height: 0; align-self: end; border: 1px solid #BDBDBD; overflow: hidden; }
 .rcell { padding: 8px 6px; border: 0.5px solid #BDBDBD; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; }
 .rtitle { font-size: 13px; color: #222; }
 .rcell b { font-size: 15.5px; }

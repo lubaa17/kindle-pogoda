@@ -131,6 +131,43 @@ if "--precipitation-preview" in sys.argv:
  assert not report["failures"], report
  print("Sprawdzone kombinacje ikony i temperatury:", report["cases"])
 
+ layout_js = """
+ document.fonts.ready.then(() => {
+   const rect = selector => document.querySelector(selector).getBoundingClientRect();
+   const measure = () => {
+     const rooms = rect('.rooms');
+     const mzk = document.querySelector('.mzk');
+     const gap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight) - rooms.bottom;
+     const clipped = [...document.querySelectorAll('.rcell')].some(cell =>
+       [...cell.children].some(child => child.getBoundingClientRect().bottom > rooms.bottom - 1));
+     return {gap, roomHeight: rooms.height, clipped, astroGap: rooms.top - rect('.astro').bottom};
+   };
+   const withStops = measure();
+   document.querySelector('.mzk').remove();
+   document.querySelector('.rooms').style.height = '290px';
+   const result = document.createElement('pre');
+   result.id = 'room-layout-result';
+   result.textContent = JSON.stringify({
+     withStops, noStops: measure()
+   });
+   document.body.append(result);
+ });
+ """
+ layout_file = Path("test-kafelkow.html")
+ layout_file.write_text(str(soup).replace("</body>", f"<script>{layout_js}</script></body>"), encoding="utf-8")
+ layout_dom = subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu",
+                              "--window-size=800,600","--virtual-time-budget=5000","--dump-dom",
+                              layout_file.resolve().as_uri()],
+                             capture_output=True,text=True,check=True,timeout=60)
+ layout_evidence = BeautifulSoup(layout_dom.stdout,"html.parser").select_one("#room-layout-result")
+ assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
+ layout = json.loads(layout_evidence.get_text())
+ for state in layout.values():
+  assert state["gap"] >= 5 and state["astroGap"] >= 5 and not state["clipped"], layout
+ assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
+ print("Odstępy i wysokości kafelków:", layout)
+
+
 # Self-contained iframe keeps original dashboard CSS and JS isolated.
 Path('Kindle_panel_diagnostyczny.html').write_text('''<!doctype html><meta charset=utf-8><title>Kindle – panel diagnostyczny</title><style>body{font:16px system-ui;background:#eee;margin:16px}iframe{width:800px;height:600px;border:1px solid #999;background:white}select,button{font:inherit;padding:8px}p{max-width:800px}</style><h1>Kindle – panel diagnostyczny</h1><p>Dane syntetyczne, nie prognoza. Wybierz scenariusz. Dashboard 800 × 600.</p><select id=s></select> <button id=prev>←</button> <button id=next>→</button><p id=status></p><iframe id=f title="Dashboard"></iframe><script>const cases='''+json.dumps(cases,ensure_ascii=False).replace('</','<\\/')+''';const s=document.querySelector('#s'),f=document.querySelector('#f');cases.forEach((c,i)=>s.add(new Option(c[0],i)));function show(){f.srcdoc=cases[+s.value][1];document.querySelector('#status').textContent=(+s.value+1)+' / '+cases.length;}s.onchange=show;prev.onclick=()=>{s.selectedIndex=(s.selectedIndex+cases.length-1)%cases.length;show()};next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%cases.length;show()};s.selectedIndex=cases.length-3;show();</script>''',encoding='utf8')
 print('Scenariusze:',len(cases))
