@@ -50,6 +50,7 @@ jobs:
             podglad-opadow.png
             podglad-malych-opadow.png
             podglad-pelne-obciazenie.png
+            podglad-godziny-zjawisk.png
       - name: Zapis na GitHub
         if: github.ref == 'refs/heads/main'
         run: |

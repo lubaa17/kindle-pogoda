@@ -128,7 +128,14 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .astro-primary span { display:block; }
 .astro-secondary { display:flex; justify-content:space-evenly; flex-wrap:wrap; gap:1px; }
 .astro-secondary > div { display:flex; flex-direction:column; align-items:center; font-size:8px; line-height:9px; }
-.astro-secondary svg { width:19px; height:19px; }
+'.astro-secondary svg { width:16px; height:16px; }
+.astro-clock { font-size:8.5px; line-height:10px; white-space:nowrap; }
+.astro-clock strong { font-size:9px; font-weight:800; }
+.astro-secondary-dense { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+.astro-secondary-dense > div { font-size:7px; line-height:8px; }
+.astro-secondary-dense svg { width:11px; height:11px; }
+.astro-txt:has(.astro-secondary-dense) .astro-primary svg { width:26px; height:26px; }
+.astro-secondary-dense .astro-clock { line-height:9px; }
 
 /* Hero: independent of forecast icons; protect temperature from overlap. */
 .curr-row { gap:8px; }

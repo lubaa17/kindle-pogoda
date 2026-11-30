@@ -292,15 +292,6 @@ def _astro_window(now, predicate, hours=18):
     return None  # Do not invent an end beyond the calculation horizon.
 
 
-def _window_label(now, window):
-    start, end = window
-    delta = start-now if start > now else end-now
-    minutes = max(0, round(delta.total_seconds()/60))
-    hours, mins = divmod(minutes, 60)
-    parts = ([f'{hours} godz.'] if hours else []) + ([f'{mins} min.'] if mins or not hours else [])
-    return ('za ' if start > now else 'poz. ') + ' '.join(parts)
-
-
 def get_aurora_and_events(now, hourly=None):
     evs = []
     hourly = hourly or {}
@@ -330,7 +321,8 @@ def get_aurora_and_events(now, hourly=None):
         age = (now-observed).total_seconds()
         kp = float(rows[-1][1])
         if 0 <= age <= 4*3600 and kp >= 6 and dark:
-            evs.append(("Możliwa zorza", f"Kp {kp:.1f} · G{min(5,int(kp)-4)} · {_window_label(origin,dark)}"+cloud_note(dark[0])))
+            evs.append(("Możliwa zorza", f"Kp {kp:.1f} · G{min(5,int(kp)-4)}"+cloud_note(dark[0]),
+                        {"observation_start": dark[0], "observation_end": dark[1]}))
     except Exception:
         pass
     if ephem:
@@ -362,7 +354,8 @@ def get_aurora_and_events(now, hourly=None):
             print(f"Komety MPC: {exc}")
         nlc = _astro_window(origin, lambda t: (5,15) <= (t.astimezone(TZ).month,t.astimezone(TZ).day) <= (8,15) and -16 <= sun_alt(t) <= -6)
         if nlc:
-            evs.append(("Możliwe obłoki srebrzyste", _window_label(origin,nlc)+cloud_note(nlc[0])))
+            evs.append(("Możliwe obłoki srebrzyste", cloud_note(nlc[0]).removeprefix(" · "),
+                        {"observation_start": nlc[0], "observation_end": nlc[1]}))
         from lunar_conjunctions import moon_events
         try:
             for name, label, meta in moon_events(now, LAT, LON, ephem):

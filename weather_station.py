@@ -76,8 +76,8 @@ def event_detail(event, now):
     if 'observation_start' in meta and 'peak_start' not in meta:
         start = meta['observation_start']
         if now < start:
-            return detail + ' · za ' + duration(start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc))
-        return detail + ' · poz. ' + duration(delta)
+            return (detail + ' · ' if detail else '') + 'za ' + duration(start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc))
+        return (detail + ' · ' if detail else '') + 'poz. ' + duration(delta)
     remaining = 'Pozostało ' + duration(delta)
     state = event_state(event, now)
     if state == 'peak':
@@ -92,6 +92,25 @@ def event_detail(event, now):
     return detail + ' · ' + remaining
 
 
+def secondary_event_time(event, now):
+    if len(event) < 3 or not isinstance(event[2], dict):
+        return ""
+    meta = event[2]
+    for key, prefix in (("peak_time", ""), ("closest_visible", ""), ("peak_start", ""),
+                        ("observation_start", "od ")):
+        value = meta.get(key)
+        if not isinstance(value, datetime.datetime) or value.utcoffset() is None:
+            continue
+        if key == "observation_start" and now is not None and value <= now:
+            end = meta.get("observation_end")
+            if not isinstance(end, datetime.datetime) or end.utcoffset() is None:
+                return ""
+            value, prefix = end, "do "
+        local_value = value.astimezone(ZoneInfo(TIMEZONE))
+        return f'<span class="astro-clock">{prefix}<strong>{local_value:%H:%M}</strong></span>'
+    return ""
+
+
 def render_events(events, now=None):
     events = [e for e in events if event_detail(e, now) is not None]
     if not events: return ''
@@ -99,11 +118,18 @@ def render_events(events, now=None):
     kind,_,_=event_kind(name)
     state=event_state(ranked[0], now)
     out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+html_lib.escape(detail)+'</span></div></div>'
-    groups={}
-    for e in ranked[1:]:
-        k,label,_=event_kind(e[0]); groups.setdefault(k,[label,0])[1]+=1
+    groups = {}
+    for event in ranked[1:]:
+        kind, label, _ = event_kind(event[0])
+        groups.setdefault((kind, label), []).append(event)
     if groups:
-        out+='<div class="astro-secondary">'+''.join('<div>'+event_icon(k)+'<span>'+label+(f' ×{count}' if count>1 else '')+'</span></div>' for k,(label,count) in groups.items())+'</div>'
+        tiles = []
+        for (kind, label), records in groups.items():
+            caption = label + (f" ×{len(records)}" if len(records) > 1 else "")
+            clock = next((value for event in records if (value := secondary_event_time(event, now))), "")
+            tiles.append(f'<div>{event_icon(kind)}<span>{caption}</span>{clock}</div>')
+        density = " astro-secondary-dense" if len(tiles) > 5 else ""
+        out += f'<div class="astro-secondary{density}">' + "".join(tiles) + '</div>'
     return out
 
 def wmo_info(code):

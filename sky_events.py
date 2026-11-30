@@ -36,11 +36,12 @@ def iss_events(now, observer_at, ephem, clouds):
         begin, finish = (start+timedelta(seconds=x) for x in (a,b))
         if finish <= origin:
             continue
-        _, negative_alt = minimum(lambda x: (-state(x)[1]-10,), a, max(a, b-1))
+        peak_offset, negative_alt = minimum(lambda x: (-state(x)[1]-10,), a, max(a, b-1))
         cover = clouds(begin + (finish-begin)/2)
         suffix = " · chmury" if cover is not None and cover >= 75 else ""
         return [("ISS", f"{-negative_alt:.0f}°{suffix}",
-                 {"observation_start": begin, "observation_end": finish})]
+                 {"observation_start": begin, "observation_end": finish,
+                  "peak_time": start + timedelta(seconds=peak_offset)})]
     return []
 
 
@@ -87,12 +88,14 @@ def geometric_events(now, lat, lon, observer_at, ephem, clouds):
         if not window or window[1] <= now or window[0] >= end:
             return
         begin, finish = window
+        timing = {"observation_start": begin, "observation_end": finish}
         if begin <= peak < finish:
+            timing["peak_time"] = peak
             label += f" · max {peak.astimezone(local_tz):%H:%M}"
         cover = clouds(max(begin, now))
         if cover is not None and cover >= 75:
             label += " · chmury"
-        events.append((title, label, {"observation_start": begin, "observation_end": finish}))
+        events.append((title, label, timing))
 
     from zoneinfo import ZoneInfo
     local_tz = ZoneInfo("Europe/Warsaw")

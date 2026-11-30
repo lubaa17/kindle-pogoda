@@ -74,6 +74,27 @@ if "--precipitation-preview" in sys.argv:
  render("Pełne obciążenie — wszystkie sekcje",code=99,load=2,hourly_codes=codes,full_board=True)
  s.render_png("podglad-pelne-obciazenie.png")
 
+ def timed_event(title, caption, begin, maximum=None, key="peak_time"):
+  timing = {"observation_start": now + datetime.timedelta(minutes=begin),
+            "observation_end": now + datetime.timedelta(hours=9)}
+  if maximum is not None:
+   timing[key] = now + datetime.timedelta(minutes=maximum)
+  return title, caption, timing
+
+ timed_events = [timed_event("Zorza polarna","Kp 9",50),
+                 timed_event("Perseidy","ZHR 100",157),
+                 timed_event("Możliwe obłoki srebrzyste","",42),
+                 timed_event("Księżyc + Jowisz","3,2°",72,176,"closest_visible"),
+                 timed_event("ISS","58° nad horyzontem",267,272),
+                 timed_event("Kometa","Około 6 mag",297)]
+ render("Pełne obciążenie — godziny zjawisk",code=99,load=2,hourly_codes=codes,
+        full_board=True,custom_events=timed_events)
+ s.render_png("podglad-godziny-zjawisk.png")
+ render("Pełne obciążenie — dwa rzędy zjawisk",code=99,load=2,hourly_codes=codes,full_board=True,
+        custom_events=timed_events + [timed_event("Tranzyt","Wenus",115,202),
+                                      timed_event("Zakrycie Marsa","Widoczne",151),
+                                      timed_event("Opozycja Saturna","",101,261)])
+
  # Exercise geometry in the same Chromium and with the production CSS and script.
  from bs4 import BeautifulSoup
  import subprocess
@@ -144,7 +165,11 @@ if "--precipitation-preview" in sys.argv:
        .map(el => el.getBoundingClientRect().bottom));
      const forecastGap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight)
        - forecastBottom;
-     return {gap, forecastGap, roomHeight: rooms.height, clipped, astroGap: rooms.top - rect('.astro').bottom};
+     const clockBottom = Math.max(...[...document.querySelectorAll('.astro-clock')]
+       .map(el => el.getBoundingClientRect().bottom));
+     return {gap, forecastGap, roomHeight: rooms.height, clipped,
+             astroGap: rooms.top - rect('.astro').bottom,
+             clockGap: rooms.top - clockBottom};
    };
    const withStops = measure();
    document.querySelector('.mzk').remove();
@@ -167,7 +192,8 @@ if "--precipitation-preview" in sys.argv:
  assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
  layout = json.loads(layout_evidence.get_text())
  for state in layout.values():
-  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and not state["clipped"], layout
+  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and not state["clipped"], layout
+ assert len(soup.select(".astro-clock strong")) == 8
  assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
  print("Odstępy i wysokości kafelków:", layout)
 
