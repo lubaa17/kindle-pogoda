@@ -62,3 +62,39 @@ class ReleaseTests(unittest.TestCase):
         eclipse = next(event for event in events if event[0] == "Zaćmienie Słońca")
         self.assertIn("filtr słoneczny", eclipse[1])
         self.assertLess(eclipse[2]["observation_start"], eclipse[2]["observation_end"])
+
+    def test_november_21_verified_departures(self):
+        from transit import november_21_rows
+
+        weekday, saturday, sunday = november_21_rows()
+        self.assertEqual([len(day) for day in (weekday, saturday, sunday)], [19, 18, 18])
+        self.assertIn((7 * 60 + 31, "Przychodnie"), weekday)
+        self.assertIn((22 * 60 + 39, "Przychodnie"), weekday)
+        self.assertIn((12 * 60 + 35, "Przychodnie"), sunday)
+
+    def test_dated_closure_only_for_affected_stop_and_direction(self):
+        from bs4 import BeautifulSoup
+        from transit import dated_stop_closures
+
+        html = ("<p>30.11.2026 r., w godzinach 08:00–15:00, z użytkowania zostaną "
+                "wyłączone następujące PRZYSTANKI AUTOBUSOWE:</p><ul>"
+                "<li>Korczaka / Wyspiańskiego – do centrum</li>"
+                "<li>Śniadeckich – z centrum</li>"
+                "<li>Chełmińska / Kraszewskiego – w obu kierunkach</li></ul>")
+        closures = dated_stop_closures(BeautifulSoup(html, "html.parser"), TZ)
+        self.assertEqual(closures, [(2, dt.datetime(2026, 11, 30, 8, tzinfo=TZ),
+                                    dt.datetime(2026, 11, 30, 15, tzinfo=TZ))])
+
+    def test_ovation_requires_temporal_match(self):
+        from data_providers import stamp
+        from sky_events import ovation_index
+
+        now = dt.datetime(2026, 11, 30, 20, tzinfo=dt.timezone.utc)
+        payload = {"Observation Time": "2026-11-30T19:50Z",
+                   "Forecast Time": "2026-11-30T20:25Z",
+                   "coordinates": [[19, 53, 8]]}
+        def fetch(url):
+            return payload
+        self.assertEqual(ovation_index(now, 53.4, 18.7, fetch, stamp, now), 8)
+        self.assertIsNone(ovation_index(now, 53.4, 18.7, fetch, stamp,
+                                        now + dt.timedelta(hours=3)))

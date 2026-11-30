@@ -1,6 +1,7 @@
 """Scheduled departures from the Grudziądz transport department's PDF tables."""
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
+from hashlib import sha256
 import logging
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
@@ -23,7 +24,7 @@ LINES = {
     "10": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {"A": "Tarpno", "B": "Tarpno", "C": "Dębowa", "D": "Dębowa"}),
     "16": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {}),
     "19": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "al. 23 Stycznia", "B": "Poniatowskiego", "C": "al. 23 Stycznia", "X": "Poniatowskiego"}),
-    "21": (2, 0, "Korczaka / Wyspiańskiego", "Szpital", dict.fromkeys("ABCD", "Przychodnie")),
+    "21": (2, 0, "Korczaka / Wyspiańskiego", "Przychodnie", dict.fromkeys("ABCD", "Przychodnie")),
     "R": (2, 1, "Korczaka / Wyspiańskiego", "al. 23 Stycznia", {}),
     "N": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "Poniatowskiego"}),
 }
@@ -148,8 +149,62 @@ def parse_pdf(layout, bbox, line):
     return days
 
 
+# November line 21 is a raster PDF. Transcribed from its first (toward-centre)
+# panel, checked visually against the printed columns and stop offsets.
+NOVEMBER_21 = ROOT + "/wp-content/uploads/2026/10/21-01-11-2026-1.pdf"
+NOVEMBER_21_SHA256 = "52d832e9f907bb3292d128ecdf9ba11867fc0f7588b5af22f9c5682852738175"
+
+
+def november_21_rows():
+    weekday = ("05:02A 05:57A 06:17 07:11D 08:17A 09:17 10:17 11:17 "
+               "12:05 13:19A 14:16B 15:15B 16:17A 17:00 18:02 19:17 20:07A 21:19 22:17C")
+    weekend = "05:02 06:02 " + " ".join(f"{h:02d}:{2 if h == 18 else 17:02d}" for h in range(7, 23))
+    offsets = {"": 20, "A": 20, "B": 22, "C": 22, "D": 20}
+    result = []
+    for service in (weekday, weekend, weekend.replace("12:17", "12:15")):
+        departures = []
+        for value in service.split():
+            hour, minute = int(value[:2]), int(value[3:5])
+            departures.append((hour * 60 + minute + offsets[value[5:]], "Przychodnie"))
+        result.append(sorted(departures))
+    return result
+
+
+def dated_stop_closures(document, tz):
+    """Recognize the city's explicit date/time and list of closed stops."""
+    closures = []
+    for paragraph in document.find_all("p"):
+        text = paragraph.get_text(" ", strip=True)
+        if not re.search(r"z użytkowania zostaną wyłączone następujące przystanki\s+autobusowe", text, re.I):
+            continue
+        match = re.search(r"(\d{2}\.\d{2}\.\d{4})\s*r?\.?,?\s*w godzinach\s*(\d{2}:\d{2})\s*[-–—]\s*(\d{2}:\d{2})", text)
+        listing = paragraph.find_next_sibling()
+        if not match or listing is None or listing.name != "ul":
+            continue
+        try:
+            day = datetime.strptime(match[1], "%d.%m.%Y").date()
+            begin, end = (datetime.combine(day, time.fromisoformat(value), tz)
+                          for value in match.groups()[1:])
+        except ValueError:
+            continue
+        if end <= begin:
+            continue
+        for item in listing.find_all("li", recursive=False):
+            label = item.get_text(" ", strip=True).removesuffix(".").casefold()
+            for line, (group, _, stop, _, _) in LINES.items():
+                if line == "2":
+                    continue
+                # Match a whole stop and an explicit city-bound or both-ways qualifier.
+                expected = re.escape(stop.casefold())
+                if re.fullmatch(expected + r"\s*[-–—]\s*(?:do centrum|w obu kierunkach)", label):
+                    closures.append((group, begin, end))
+    return list(set(closures))
+
+
 def read_line(url, line):
     pdf = get(url).content
+    if line == "21" and url == NOVEMBER_21 and sha256(pdf).hexdigest() == NOVEMBER_21_SHA256:
+        return november_21_rows()
     texts = [subprocess.run(["pdftotext", mode, "-enc", "UTF-8", "-", "-"],
                             input=pdf, capture_output=True, timeout=8, check=True).stdout.decode()
              for mode in ("-layout", "-bbox-layout")]
@@ -160,6 +215,7 @@ def recent_notices(now):
     feed = ElementTree.fromstring(get(ROOT+"/feed/").content)
     relevant = []
     replacements = {}
+    closures = []
     for item in feed.findall("./channel/item"):
         title = item.findtext("title", "")
         published = parsedate_to_datetime(item.findtext("pubDate"))
@@ -168,6 +224,7 @@ def recent_notices(now):
             relevant.append(title)
             body = item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded", "")
             documents = BeautifulSoup(body, "html.parser")
+            closures.extend(dated_stop_closures(documents, now.tzinfo))
             for anchor in documents.select("a[href]"):
                 url = urljoin(ROOT, anchor["href"])
                 address = urlsplit(url)
@@ -185,7 +242,7 @@ def recent_notices(now):
                     expires = published.astimezone(now.tzinfo).date() + timedelta(days=6)
                     if start <= expires:
                         replacements.setdefault(line, []).append((start, expires, url))
-    return relevant, replacements
+    return relevant, replacements, closures
 
 
 def departure_board(now):
@@ -202,13 +259,18 @@ def departure_board(now):
         logging.warning("Indeks MZK: %s", exc)
         return result, [True, True, True], True
     try:
-        notices, replacements = recent_notices(now)
+        notices, replacements, closures = recent_notices(now)
         for line, updates in replacements.items():
             published = {row[0] for row in index.get(line, [])}
             index.setdefault(line, []).extend(row for row in updates if row[0] not in published)
     except (ElementTree.ParseError, TypeError, ValueError, requests.RequestException) as exc:
         logging.warning("Komunikaty MZK: %s", exc)
         notices = ["Brak weryfikacji komunikatów"]
+        closures = []
+    if not any(row[0] == date(2026, 11, 1) for row in index.get("21", [])):
+        index.setdefault("21", []).append((date(2026, 11, 1), date(2026, 11, 30), NOVEMBER_21))
+    active_closures = [(group, begin, finish) for group, begin, finish in closures
+                       if begin < end and finish > current]
     for title in notices:
         logging.info("Komunikat MZK do sprawdzenia: %s", title)
     first = now.date() - timedelta(days=1)
@@ -239,10 +301,13 @@ def departure_board(now):
                     if departure.astimezone(now.tzinfo).replace(tzinfo=None) != wall:
                         unavailable[group] = True
                         continue
+                    if any(group == closed and begin <= departure < finish
+                           for closed, begin, finish in active_closures):
+                        continue
                     if current <= departure < (end if line == "N" else short_end):
                         result[group].append((departure, line, headsign))
             except (ValueError, OSError, IndexError, ElementTree.ParseError,
                     requests.RequestException, subprocess.SubprocessError) as exc:
                 logging.warning("Rozkład linii %s: %s", line, exc)
                 unavailable[group] = True
-    return [sorted(set(group)) for group in result], unavailable, bool(notices)
+    return [sorted(set(group)) for group in result], unavailable, ("Objazd MZK" if active_closures else bool(notices))

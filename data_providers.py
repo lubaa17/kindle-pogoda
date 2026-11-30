@@ -335,7 +335,7 @@ def get_aurora_and_events(now, hourly=None):
         pass
     if ephem:
         from sky_events import (aurora_forecast, comet_events, geometric_events, iss_events,
-                                meteor_events, occultation, ovation_index)
+                                meteor_events, occultation, ovation_index, solar_wind_context)
         if not evs:
             try:
                 evs.extend(aurora_forecast(origin, dark, get_json, stamp, clouds))
@@ -343,10 +343,19 @@ def get_aurora_and_events(now, hourly=None):
                 print(f"Prognoza zorzy: {exc}")
         if evs:
             try:
-                index = ovation_index(origin, LAT, LON, get_json, stamp)
+                event = evs[0]
+                start = event[2]["observation_start"] if len(event) == 3 else dark[0]
+                index = ovation_index(origin, LAT, LON, get_json, stamp, start)
                 print(f"NOAA OVATION, indeks lokalnej komórki siatki: {index}")
+                if index is not None and index > 0:
+                    evs[0] = (event[0], f"{event[1]} · OV {index}", *event[2:])
             except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
                 print(f"OVATION: {exc}")
+            try:
+                speed, density, bz = solar_wind_context(origin, get_json, stamp)
+                print(f"NOAA wiatr słoneczny: {speed} km/s, {density} protonów/cm³, Bz GSM {bz} nT")
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                print(f"NOAA wiatr słoneczny: {exc}")
         try:
             evs.extend(comet_events(now, observer, ephem, clouds))
         except (requests.RequestException, ValueError, RuntimeError) as exc:

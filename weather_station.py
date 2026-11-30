@@ -364,7 +364,9 @@ def build_html():
         if times:
             mzk_parts.append(f'<div class="mzk-c{i}">{ui_icon(icon)} <b>{label}</b><br>{" ".join(times)}</div>')
     if notice:
-        mzk_parts.append('<div style="margin-left:auto;white-space:nowrap;padding-left:8px">Komunikaty MZK</div>')
+        notice_label = notice if isinstance(notice, str) else "Komunikaty MZK"
+        mzk_parts.append('<div style="margin-left:auto;white-space:nowrap;padding-left:8px">'
+                         + html_lib.escape(notice_label) + "</div>")
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
     rooms_size = ' style="height:290px"' if not mzk_parts else ''
 

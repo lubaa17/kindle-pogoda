@@ -271,7 +271,7 @@ def comet_events(now, observer_at, ephem, clouds):
     return []
 
 
-def ovation_index(now, lat, lon, fetch_json, stamp):
+def ovation_index(now, lat, lon, fetch_json, stamp, observation_start=None):
     data = fetch_json("https://services.swpc.noaa.gov/json/ovation_aurora_latest.json")
     observed = stamp(data["Observation Time"])
     predicted = stamp(data["Forecast Time"])
@@ -280,8 +280,31 @@ def ovation_index(now, lat, lon, fetch_json, stamp):
         return None
     if not -timedelta(minutes=30) <= predicted-now <= timedelta(minutes=90):
         return None
+    if observation_start is not None and abs(predicted-observation_start) > timedelta(minutes=60):
+        return None
     target = round(lon) % 360, round(lat)
     for longitude, latitude, intensity in data["coordinates"]:
         if (longitude, latitude) == target and 0 <= intensity <= 100:
             return intensity
     return None
+
+
+def solar_wind_context(now, fetch_json, stamp):
+    root = "https://services.swpc.noaa.gov/json/rtsw/"
+
+    def latest(file, fields):
+        rows = fetch_json(root + file)
+        for row in reversed(rows):
+            if not row.get("active") or row.get("overall_quality") != 0:
+                continue
+            measured = stamp(row["time_tag"])
+            if not timedelta() <= now-measured <= timedelta(minutes=15):
+                continue
+            values = [row.get(field) for field in fields]
+            if all(isinstance(v, (int, float)) and math.isfinite(v) for v in values):
+                return values
+        return [None] * len(fields)
+
+    speed, density = latest("rtsw_wind_1m.json", ("proton_speed", "proton_density"))
+    bz, = latest("rtsw_mag_1m.json", ("bz_gsm",))
+    return speed, density, bz
