@@ -16,7 +16,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .sun-bar { display: grid; grid-template-columns: 1fr 1fr 1.25fr; border-top: 1.5px solid #444; border-bottom: 1.5px solid #444; margin: 7px 0; padding: 6px 4px; font-size: 11.5px; }
 .sitem { display: flex; align-items: center; gap: 7px; }
 .sitem b { display: block; font-size: 15.5px; }
-.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; flex: 1; align-items: stretch; }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 4px; flex: 1; align-items: stretch; }
 .dcol { text-align: center; padding: 6px 2px; border-radius: 8px; border-right: 1px solid #CCC; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
 .dcol:last-child { border-right: none; }
 .dcol.sat { background: #D4D4D4; border: none; }
@@ -26,6 +26,10 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .dbar-wrap { width: 22px; height: 24px; display: flex; align-items: flex-end; justify-content: center; }
 .dbar { width: 18px; border-radius: 2px 2px 0 0; }
 .ddesc { font-size: 10px; line-height: 1.15; }
+/* In the crowded view, recover space from padding and artwork before text. */
+body:has(.mzk) .left-col:has(.pollen-row) .sun-bar { margin-block: 4px; padding-block: 5px; }
+body:has(.mzk) .left-col:has(.pollen-row) .dcol { padding-block: 3px; }
+body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36px; }
 .right-col { display: grid; grid-template-rows: 154px 112px minmax(0, 1fr); gap: 6px; min-height: 0; }
 .hbox { background: #E4E4E4; border-radius: 12px; padding: 8px; position: relative; height: 154px; overflow: hidden; }
 .hgrid { position: absolute; inset: 8px; display: grid; grid-template-columns: repeat(5, 1fr); pointer-events: none; }

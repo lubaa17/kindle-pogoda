@@ -174,8 +174,24 @@ def weather_svg(code, temp_c=15, size=60):
               + place_precipitation(SNOWFLAKE, 32, 55, 1.16)
               + place_precipitation(RAINDROP, 45, 53, 1.05))
     elif code in (95, 96, 99):
-        hail = "".join(place_precipitation(HAILSTONE, x, 54, 1.05) for x in (18, 46)) if code in HAIL_CODES else ""
-        fx = f'<polygon points="33,42 25,53 31,53 28,62 40,49 34,49" fill="#F2F2F2" stroke="#111" stroke-width="1.8"/>{hail}'
+        if size == 192:
+            bolt = ('<path d="M33.4 48.5H39L33.4 55.3H38L28.4 63.3L31.3 56.8H26.5Z" '
+                    'fill="#383838" stroke="#222" stroke-width="1.1" stroke-linejoin="round"/>')
+            stone = ('<path d="M-2.9 -1.4Q-2.8 -2.4 -1.5 -2.8L0.6 -3.1Q1.5 -3.1 2.2 -2.4'
+                     'L3 -0.8Q3.4 0 2.8 0.9L1.5 2.5Q0.7 3.1 -0.2 2.9L-2 2.3'
+                     'Q-3 1.9 -3.2 1Z" fill="#D8D8D8" stroke="#414141" stroke-width="1.1"/>'
+                     '<path d="M-2.5 0.7L0.1 1.1L2.7 -0.2L1.2 2.3L-0.4 2.6Z" fill="#888"/>')
+            hail = (
+                place_precipitation(stone, 20, 54.5, 0.87)
+                + place_precipitation(stone, 44, 53, 0.79)
+                + place_precipitation(stone, 45, 60, 0.57)
+            ) if code in HAIL_CODES else ""
+        else:
+            bolt = ('<polygon points="33,42 25,53 31,53 28,62 40,49 34,49" '
+                    'fill="#F2F2F2" stroke="#111" stroke-width="1.8"/>')
+            hail = "".join(place_precipitation(HAILSTONE, x, 54, 1.05)
+                           for x in (18, 46)) if code in HAIL_CODES else ""
+        fx = bolt + hail
     # Hero only: broaden the cloud and keep precipitation compact below it.
     if size == 192 and code not in (0,1,2):
         cloud = f'<g transform="translate(-9 -5) scale(1.28 1.05)">{cloud}</g>'

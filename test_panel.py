@@ -140,7 +140,11 @@ if "--precipitation-preview" in sys.argv:
      const gap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight) - rooms.bottom;
      const clipped = [...document.querySelectorAll('.rcell')].some(cell =>
        [...cell.children].some(child => child.getBoundingClientRect().bottom > rooms.bottom - 1));
-     return {gap, roomHeight: rooms.height, clipped, astroGap: rooms.top - rect('.astro').bottom};
+     const forecastBottom = Math.max(...[...document.querySelectorAll('.dcol, .dcol > *')]
+       .map(el => el.getBoundingClientRect().bottom));
+     const forecastGap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight)
+       - forecastBottom;
+     return {gap, forecastGap, roomHeight: rooms.height, clipped, astroGap: rooms.top - rect('.astro').bottom};
    };
    const withStops = measure();
    document.querySelector('.mzk').remove();
@@ -163,7 +167,7 @@ if "--precipitation-preview" in sys.argv:
  assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
  layout = json.loads(layout_evidence.get_text())
  for state in layout.values():
-  assert state["gap"] >= 5 and state["astroGap"] >= 5 and not state["clipped"], layout
+  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and not state["clipped"], layout
  assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
  print("Odstępy i wysokości kafelków:", layout)
 
