@@ -72,6 +72,24 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn((22 * 60 + 39, "Przychodnie"), weekday)
         self.assertIn((12 * 60 + 35, "Przychodnie"), sunday)
 
+    def test_timetable_index_excludes_line_r(self):
+        from bs4 import BeautifulSoup
+        from transit import LINES, ROOT, versions
+
+        page = BeautifulSoup("""
+            <div class="elementor-icon-box-content">
+                <h3><a href="/R-01-07-2026.pdf">Linia sezonowa R</a></h3>
+                <p>od 1 lipca do 31 sierpnia 2026</p>
+            </div>
+            <div class="elementor-icon-box-content">
+                <h3><a href="/N-01-07-2026.pdf">Linia nocna N</a></h3>
+            </div>
+        """, "html.parser")
+        self.assertNotIn("R", LINES)
+        self.assertEqual(versions(page), {
+            "N": [(dt.date(2026, 7, 1), None, ROOT + "/N-01-07-2026.pdf")],
+        })
+
     def test_dated_closure_only_for_affected_stop_and_direction(self):
         from bs4 import BeautifulSoup
         from transit import dated_stop_closures

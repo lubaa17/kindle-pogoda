@@ -25,7 +25,6 @@ LINES = {
     "16": (2, 0, "Korczaka / Wyspiańskiego", "Tarpno", {}),
     "19": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "al. 23 Stycznia", "B": "Poniatowskiego", "C": "al. 23 Stycznia", "X": "Poniatowskiego"}),
     "21": (2, 0, "Korczaka / Wyspiańskiego", "Przychodnie", dict.fromkeys("ABCD", "Przychodnie")),
-    "R": (2, 1, "Korczaka / Wyspiańskiego", "al. 23 Stycznia", {}),
     "N": (2, 0, "Korczaka / Wyspiańskiego", "Poniatowskiego", {"A": "Poniatowskiego"}),
 }
 MONTHS = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split()
@@ -48,7 +47,7 @@ def versions(page):
         if not link:
             continue
         label = link.get_text(strip=True)
-        match = re.fullmatch(r"Linia (?:(?:nr|nocna|sezonowa) )?([\dNR]+)", label, re.I)
+        match = re.fullmatch(r"Linia (?:(?:nr|nocna|sezonowa) )?([\dN]+)", label, re.I)
         if not match or match[1].upper() not in LINES:
             continue
         note = box.get_text(" ", strip=True).lower()
@@ -281,9 +280,10 @@ def departure_board(now):
         for line, (group, *_) in LINES.items():
             for n in range((last - first).days + 1):
                 day = first + timedelta(days=n)
-                candidates = [v for v in index.get(line, []) if v[0] <= day and (day <= v[1] if v[1] else line != "R")]
+                candidates = [v for v in index.get(line, [])
+                              if v[0] <= day and (v[1] is None or day <= v[1])]
                 if not candidates:
-                    if line != "R" and day >= now.date():
+                    if day >= now.date():
                         unavailable[group] = True
                     continue
                 url = max(candidates)[2]

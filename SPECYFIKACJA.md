@@ -168,10 +168,9 @@ MZK: zachować tramwaj linii 2 i przystanki Śniadeckich, Korczaka, najbliższe 
 | Chełmińska–Kraszewskiego | 2 | Tarpno |
 | Śniadeckich | 12 | Poniatowskiego |
 | Korczaka–Wyspiańskiego | 4, 19, 10, 16, 21 | W stronę miasta; dokładne kierunki do weryfikacji |
-| Korczaka–Wyspiańskiego | R | W stronę centrum, al. 23 Stycznia; do potwierdzenia w aktualnym rozkładzie |
 | Korczaka–Wyspiańskiego | N | Poniatowskiego (linia nocna); przystanek i kierunek do potwierdzenia w oficjalnym rozkładzie |
 
-Oficjalne rozkłady miasta: https://transport.grudziadz.pl/rozklady-jazdy-2/ . Korzystać z oficjalnych danych planowych (np. GTFS, jeśli dostępny), zweryfikować format, identyfikatory przystanków, kierunki, licencję i sposób aktualizacji. Rezygnacja z KiedyPrzyjedzie jako preferowanego źródła danych na żywo, opóźnień, śledzenia pojazdów i GTFS-Realtime. Nie zwiększać częstotliwości odświeżania Kindle. Uwzględniać dni robocze, soboty, niedziele, święta, rozkłady szkolne, wakacyjne i sezonowe. Linia R tylko w okresie faktycznego kursowania; nie utrwalać terminów z jednego roku. Linia N podlega tym samym zasadom dynamicznej prezentacji, z wyjątkiem ostatniej aktualizacji przed przerwą nocną (sekcja 9.3): pokazywać tylko odjazdy w bieżącym cyklu, zgodnie z dniami kursowania i datą rozkładową, także po północy. Uwzględnić kursy przypisane do poprzedniej doby rozkładowej. Łącznie 3 przystanki i 9 linii. Nie rozszerzać harmonogramu aktualizacji na noc; ostatni obraz obejmuje pozostałe nocne odjazdy N zgodnie z sekcją 9.3.
+Oficjalne rozkłady miasta: https://transport.grudziadz.pl/rozklady-jazdy-2/ . Korzystać z oficjalnych danych planowych (np. GTFS, jeśli dostępny), zweryfikować format, identyfikatory przystanków, kierunki, licencję i sposób aktualizacji. Rezygnacja z KiedyPrzyjedzie jako preferowanego źródła danych na żywo, opóźnień, śledzenia pojazdów i GTFS-Realtime. Nie zwiększać częstotliwości odświeżania Kindle. Uwzględniać dni robocze, soboty, niedziele, święta, rozkłady szkolne, wakacyjne i sezonowe. Sezonowa linia R jest poza zakresem panelu MZK. Linia N podlega tym samym zasadom dynamicznej prezentacji, z wyjątkiem ostatniej aktualizacji przed przerwą nocną (sekcja 9.3): pokazywać tylko odjazdy w bieżącym cyklu, zgodnie z dniami kursowania i datą rozkładową, także po północy. Uwzględnić kursy przypisane do poprzedniej doby rozkładowej. Łącznie 3 przystanki i 8 linii. Nie rozszerzać harmonogramu aktualizacji na noc; ostatni obraz obejmuje pozostałe nocne odjazdy N zgodnie z sekcją 9.3.
 
 ### 9.2. Dynamiczna prezentacja odjazdów — UZGODNIONE w 1.2
 
@@ -227,7 +226,7 @@ Przy wzroście długości i złożoności rozmowy asystent ma proponować przej�
 
 ### Testy uzupełniające 1.2
 
-MZK: zero/jeden/dwa/wiele odjazdów, granica cyklu, opóźnione i ręczne uruchomienie, ostatni cykl, zmiana doby i DST, brak danych, brak wszystkich kursów, linia R w sezonie i poza nim, święta oraz czytelność 42 px. Księżyc: osiem faz, dokładne momenty faz głównych, Żniwiarzy i Myśliwych w różnych miesiącach, oba typy Błękitnego Księżyca, zbieg nazw, superpełnia/mikropełnia i zaćmienie. Kalendarz: 366 dat, dwa imiona na dzień, lata przestępne, święta ruchome i zbiegi okazji. Wszystkie testy pozostają do wykonania.
+MZK: zero/jeden/dwa/wiele odjazdów, granica cyklu, opóźnione i ręczne uruchomienie, ostatni cykl, zmiana doby i DST, brak danych, brak wszystkich kursów, pominięcie sezonowej linii R, święta oraz czytelność 42 px. Księżyc: osiem faz, dokładne momenty faz głównych, Żniwiarzy i Myśliwych w różnych miesiącach, oba typy Błękitnego Księżyca, zbieg nazw, superpełnia/mikropełnia i zaćmienie. Kalendarz: 366 dat, dwa imiona na dzień, lata przestępne, święta ruchome i zbiegi okazji. Wszystkie testy pozostają do wykonania.
 
 ### Testy uzupełniające 1.3
 
@@ -305,7 +304,7 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 | Pogoda | Open-Meteo, MET, IMGW, strefa Warszawa, rzeczywiste sumy, cache bieżącej pogody z oznaczeniem, CAMS i zapytanie o automatyczne PM2,5 w GIOŚ | Walidacja dobowa na dłuższej serii, dokładniejszy trend w trybie MET oraz v2 pyłków |
 | Astronomia | Fazy i pełnie, koniunkcje, lokalne okna NLC, bieżący i prognozowany Kp, geometryczne zakrycia planet podczas widocznych zbliżeń, widoczne przeloty ISS z TLE, obliczane zaćmienia oraz opozycje i tranzyty, sześć rojów wg IMO 2026/27 | Komety, niezależne testy zakryć, OVATION i parametry wiatru słonecznego, niezależna kalibracja efemeryd, widok Krwawego Księżyca, odświeżenie IMO po 2027 |
 | Dni i imieniny | Wielkanoc i święta ruchome, daty komercyjne, zmiana pór roku, 366 dat z dwiema etykietami | Pełna odmiana językowa nowych imion. Na nowych datach zapis mianownikowy. |
-| MZK | Oficjalny indeks i PDF, wybór po dacie, odjazdy planowe w cyklu, nocny cykl linii N, przegląd RSS komunikatów | Linie R i listopadowa 21 wymagają czytelnego dokumentu. RSS sygnalizuje zmiany, ale same komunikaty opisowe nie przeliczają rozkładu. Godziny rozkładu opartego na czasach przejazdu są przybliżeniem zgodnie z treścią PDF. |
+| MZK | Oficjalny indeks i PDF, wybór po dacie, odjazdy planowe w cyklu, nocny cykl linii N, przegląd RSS komunikatów | Listopadowy rozkład 21 omówiono w sekcji RC3. RSS sygnalizuje zmiany, ale same komunikaty opisowe nie przeliczają rozkładu. Godziny rozkładu opartego na czasach przejazdu są przybliżeniem zgodnie z treścią PDF. |
 | Tuya i bateria | Adapter pliku albo prywatnego HTTPS oraz kolektor Home Assistant, kontrola wieku, fallback | Modele czujników, konfiguracja i testy fizyczne czterech sztuk, rzeczywisty odczyt na WP63GW i przekazanie do renderera |
 | Utrzymanie | Bez płatnych interfejsów i zakupionych usług. Publiczne dane i GitHub Actions dla publicznego repozytorium. | Darmowa ścieżka dla danych urządzeń zakłada dostępny lokalny host lub istniejący prywatny endpoint. |
 
@@ -321,13 +320,13 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 
 - Komety: publiczny katalog elementów MPC w formacie XEphem. Etykieta pokazuje szacowaną jasność, kierunek i lokalne okno przy wysokości co najmniej 15° i Słońcu co najmniej 12° pod horyzontem. Próg 8 mag ogranicza wynik do jaśniejszych obiektów. Obserwacja zależy od warunków i rozmiaru kątowego komety. https://minorplanetcenter.net/iau/Ephemerides/Comets/
 - OVATION: przy sygnale zorzy dziennik zapisuje świeży indeks najbliższej komórki modelu NOAA. Dane mają osobny znacznik czasu; indeks nie jest szansą obserwacji ze Strzemięcina. Wiatr słoneczny pozostaje otwarty. https://services.swpc.noaa.gov/json/
-- MZK: śledzenie oficjalnych komunikatów może uzupełnić indeks o datowany PDF, jeżeli format daje się zweryfikować i istnieje określony horyzont ważności komunikatu. Rozkład indeksowany przez miasto ma pierwszeństwo dla tej samej daty. Komunikaty tekstowe sygnalizujemy na pasku. Parser wybiera sezon R według opublikowanego przedziału. Historyczny PDF R zwracał 404 podczas testu; PDF listopadowej linii 21 był obrazem. Te przypadki pozostają ograniczeniami źródła. Pasek skraca listę tylko wtedy, gdy czcionka i liczba kursów powodują przekroczenie dostępnej wysokości. Pokazuje liczbę pominiętych kursów.
+- MZK: śledzenie oficjalnych komunikatów może uzupełnić indeks o datowany PDF, jeżeli format daje się zweryfikować i istnieje określony horyzont ważności komunikatu. Rozkład indeksowany przez miasto ma pierwszeństwo dla tej samej daty. Komunikaty tekstowe sygnalizujemy na pasku. PDF listopadowej linii 21 był obrazem. Pasek skraca listę tylko wtedy, gdy czcionka i liczba kursów powodują przekroczenie dostępnej wysokości. Pokazuje liczbę pominiętych kursów.
 - Test sprzętowy Tuya oraz WP63GW pozostaje zależny od dostarczenia urządzeń.
 
 ### RC3 — rozkład 21, kierunkowe wyłączenia przystanków i dane NOAA
 
 - Linia 21: rozkład obowiązujący 1–30 listopada 2026 przepisano z oficjalnego PDF i sprawdzono na obrazie tabeli. Przed użyciem danych program weryfikuje SHA-256 oryginalnego PDF. Od 1 grudnia używany jest nowy rozkład miasta. https://transport.grudziadz.pl/wp-content/uploads/2026/10/21-01-11-2026-1.pdf
-- Objazdy: komunikat wprost wymieniający przystanek autobusowy, kierunek i okno godzinowe może automatycznie ukryć odjazdy z tego przystanku. Pozostałe komunikaty pozostają sygnalizowane do sprawdzenia. Linia R wymaga aktualnego oficjalnego PDF w sezonie, a poza sezonem nie pokazuje kursów.
+- Objazdy: komunikat wprost wymieniający przystanek autobusowy, kierunek i okno godzinowe może automatycznie ukryć odjazdy z tego przystanku. Pozostałe komunikaty pozostają sygnalizowane do sprawdzenia.
 - Zorza: dodatni lokalny indeks OVATION pojawia się w istniejącej ramce, gdy świeża prognoza modelu pokrywa się czasowo z początkiem okna obserwacji. To indeks komórki modelu, a prawdopodobieństwo lokalnej obserwacji zależy także od chmur, ciemności i horyzontu. Wiatr słoneczny, gęstość protonów i Bz GSM są zapisywane diagnostycznie przy sygnale zorzy. Dane z nieaktywnych lub przeterminowanych rekordów są pomijane. https://services.swpc.noaa.gov/json/rtsw/
 
 ### RC4 — piktogramy i słupki opadów
