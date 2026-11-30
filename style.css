@@ -53,7 +53,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .zretro { font-size: 10.5px; font-weight: bold; color: #111; }
 .zmoon { font-size: 11px; color: #222; }
 .mzk { width: 780px; margin: 0 10px 6px; height: 42px; display: flex; gap: 6px; font-size: 11px; flex-shrink: 0; }
-.mzk-stop { flex: 1 1 0; min-width: 0; padding: 2px 7px; background: #DDD; border: 1px solid #BBB; border-radius: 9px; line-height: 11px; overflow: hidden; }
+.mzk-stop { flex: 1 1 0; min-width: 0; padding: 1px 7px; background: #DDD; border: 1px solid #BBB; border-radius: 9px; line-height: 11px; overflow: hidden; }
 .mzk-heading { display: flex; align-items: center; gap: 3px; white-space: nowrap; height: 14px; }
 .mzk-notice { align-self: center; max-width: 100px; font-size: 10px; padding: 4px 6px; background: #DDD; border-radius: 6px; }
 .badge { border: 1px solid #111; border-radius: 3px; padding: 0 3px; font-weight: bold; font-size: 10px; background: #EAEAEA; }
@@ -144,5 +144,6 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .astro-secondary { margin-top:4px; color:#111; }
 
 .mzk-trip { display: inline-flex; align-items: baseline; gap: 2px; max-width: 100%; white-space: nowrap; vertical-align: baseline; }
+.mzk-trip .badge { line-height: 9px; }
 .mzk-trip > :not(.mzk-direction) { flex: none; }
 .mzk-direction { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
