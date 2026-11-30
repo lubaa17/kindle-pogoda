@@ -437,7 +437,7 @@ def build_html():
     retro_html = f'<div class="zretro">{", ".join(retro_l).replace(" (R)", "") } (R)</div>' if retro_l else ""
 
     groups, unavailable, notice = departure_board(now)
-    mzk_labels = (("tram", "Chełmińska (L2 → Tarpno)"),
+    mzk_labels = (("tram", "Chełmińska (2 → Tarpno)"),
                   ("bus", "Śniadeckich"), ("bus", "Korczaka - Wysp."))
     mzk_parts = []
     for i, ((icon, label), departures, missing) in enumerate(zip(mzk_labels, groups, unavailable), 1):
@@ -448,7 +448,7 @@ def build_html():
             clock = when.astimezone(now.tzinfo).strftime("%H:%M")
             headsign = (f'<span class="mzk-direction">→{html_lib.escape(direction)}</span>'
                         if i != 1 else "")
-            times.append(f'<span class="mzk-trip"><span class="badge">L{line}</span> '
+            times.append(f'<span class="mzk-trip"><span class="badge">{html_lib.escape(str(line))}</span> '
                          f'<b>{clock}</b>{headsign}</span>')
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
@@ -579,11 +579,26 @@ def build_html():
           temperature.style.fontSize = `${{Math.floor(size * budget / width)}}px`;
         }}
       }};
+      const fitDailyTemperatures = () => {{
+        const range = document.createRange();
+        for (const temperature of document.querySelectorAll('.dtemp')) {{
+          temperature.style.removeProperty('font-size');
+          range.selectNodeContents(temperature);
+          const width = range.getBoundingClientRect().width;
+          const budget = temperature.clientWidth - 2;
+          if (width > budget && budget > 0) {{
+            const size = parseFloat(getComputedStyle(temperature).fontSize);
+            temperature.style.fontSize = `${{Math.floor(size * budget / width * 4) / 4}}px`;
+          }}
+        }}
+      }};
       fit();
       fitTemperature();
+      fitDailyTemperatures();
       document.fonts.ready.then(() => {{
         fit();
         fitTemperature();
+        fitDailyTemperatures();
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');

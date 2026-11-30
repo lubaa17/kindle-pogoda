@@ -2,8 +2,9 @@ import weather_station as s, data_providers as d, datetime, os, json, html, sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 class Fixed(datetime.datetime):
+ date_parts = (2026, 9, 26)
  @classmethod
- def now(cls,tz=None): return cls(2026,9,26,17,43,tzinfo=tz)
+ def now(cls,tz=None): return cls(*cls.date_parts,17,43,tzinfo=tz)
 now=Fixed.now(ZoneInfo(s.TIMEZONE)); s.datetime.datetime=Fixed
 css=Path('style.css').read_text(); cases=[]
 phases=[(0,True,'Nów'),(15,True,'Przybywający sierp'),(50,True,'Pierwsza kwadra'),(85,True,'Garbaty przybywający'),(100,True,'Pełnia'),(100,True,'Pełnia Grzybiarzy'),(100,True,'Superpełnia'),(75,False,'Garbaty ubywający'),(50,False,'Ostatnia kwadra'),(10,False,'Malejący sierp')]
@@ -71,7 +72,9 @@ if "--precipitation-preview" in sys.argv:
  s.render_png("podglad-opadow.png")
  render("Opady — deszcz ze śniegiem",code=68,load=1,hourly_codes=codes,hourly_precipitation=[0,0.4,0.4,0.4,0.4,0.4]*2)
  s.render_png("podglad-malych-opadow.png")
- render("Pełne obciążenie — wszystkie sekcje",code=99,load=2,hourly_codes=codes,full_board=True)
+ Fixed.date_parts = (2026, 6, 23)
+ now = Fixed.now(ZoneInfo(s.TIMEZONE))
+ render("Pełne obciążenie — Dzień Ojca i wszystkie sekcje",code=99,load=2,hourly_codes=codes,full_board=True)
  s.render_png("podglad-pelne-obciazenie.png")
 
  def timed_event(title, caption, begin, maximum=None, key="peak_time"):
@@ -171,13 +174,30 @@ if "--precipitation-preview" in sys.argv:
              astroGap: rooms.top - rect('.astro').bottom,
              clockGap: rooms.top - clockBottom};
    };
+   const temps = [...document.querySelectorAll('.dtemp')];
+   const range = document.createRange();
+   const temperaturesFit = temps.every(temp => {
+     range.selectNodeContents(temp);
+     const glyphs = range.getBoundingClientRect();
+     const cell = temp.closest('.dcol').getBoundingClientRect();
+     return glyphs.left >= cell.left + 1 && glyphs.right <= cell.right - 1;
+   });
+   const badges = [...document.querySelectorAll('.mzk-stop .badge')];
+   const badgesClean = badges.every(badge => /^([0-9]+|[RN])$/.test(badge.textContent));
+   const bounds = badges.map(badge => badge.getBoundingClientRect());
+   const badgesOverlap = bounds.some((a,i) => bounds.slice(i+1).some(b =>
+     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+   const hasTwoRows = new Set(bounds.map(b => Math.round(b.top))).size >= 2;
+   const header = document.querySelector('.top-l');
+   const headerFits = header.scrollWidth <= header.clientWidth
+     && header.textContent.includes('Dzień Ojca') && document.querySelector('.bat-txt').textContent.includes('%');
    const withStops = measure();
    document.querySelector('.mzk').remove();
    document.querySelector('.rooms').style.height = '290px';
    const result = document.createElement('pre');
    result.id = 'room-layout-result';
    result.textContent = JSON.stringify({
-     withStops, noStops: measure()
+     withStops, noStops: measure(), temperaturesFit, badgesClean, badgesOverlap, hasTwoRows, headerFits
    });
    document.body.append(result);
  });
@@ -191,8 +211,10 @@ if "--precipitation-preview" in sys.argv:
  layout_evidence = BeautifulSoup(layout_dom.stdout,"html.parser").select_one("#room-layout-result")
  assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
  layout = json.loads(layout_evidence.get_text())
- for state in layout.values():
+ for state in (layout["withStops"], layout["noStops"]):
   assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and not state["clipped"], layout
+ assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
+ assert layout["hasTwoRows"] and layout["headerFits"], layout
  assert len(soup.select(".astro-clock strong")) == 8
  assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
  print("Odstępy i wysokości kafelków:", layout)
