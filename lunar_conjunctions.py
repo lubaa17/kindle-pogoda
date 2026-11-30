@@ -28,11 +28,11 @@ def windows(sample, start, end, step=300):
         a=b
     return result
 
-def minimum(sample,a,b):
+def minimum(sample,a,b,step=300):
     # Refine every sampled local minimum, including window endpoints.
     points=[a]; t=a
     while t<b:
-        t=min(t+300,b); points.append(t)
+        t=min(t+step,b); points.append(t)
     candidates=[a,b]
     for i in range(1,len(points)-1):
         if sample(points[i])[0]<=min(sample(points[i-1])[0],sample(points[i+1])[0]):

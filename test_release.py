@@ -98,3 +98,24 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(ovation_index(now, 53.4, 18.7, fetch, stamp, now), 8)
         self.assertIsNone(ovation_index(now, 53.4, 18.7, fetch, stamp,
                                         now + dt.timedelta(hours=3)))
+
+
+    def test_iss_alert_rejects_low_short_eclipsed_and_distant_passes(self):
+        from sky_events import next_observable_iss_pass
+
+        def simulate(peak_time, height=60, falloff=0.25, eclipsed=False, sun=-10, now=900):
+            def sample(seconds):
+                return height - abs(seconds - peak_time) * falloff, sun, eclipsed
+            return next_observable_iss_pass(sample, now)
+
+        self.assertIsNone(simulate(4700))
+        self.assertIsNone(simulate(1800, height=39, falloff=0.10))
+        self.assertIsNone(simulate(1800, falloff=1))
+        self.assertIsNone(simulate(1800, eclipsed=True))
+        self.assertIsNone(simulate(1800, sun=-3))
+        self.assertIsNone(simulate(1800, now=1930))
+        begin, finish, peak, height = simulate(1800)
+        self.assertGreaterEqual(finish-begin, 120)
+        self.assertAlmostEqual(peak, 1800, delta=1)
+        self.assertGreaterEqual(height, 59)
+        self.assertIsNotNone(simulate(4639))

@@ -345,3 +345,8 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 ### RC6 — etykieta aktualizacji
 
 - Górny pasek zaczyna od „Aktualizacja HH:MM”. Skrót „Akt.” jest używany, gdy pełne etykiety się nie mieszczą. Po załadowaniu czcionki dopasowanie liczy się od nowa. Jeśli inne skróty zwolnią miejsce, program próbuje przywrócić pełne etykiety.
+
+
+### Filtr obserwacji ISS
+
+Komunikat pojawia się maksymalnie 60 minut przed początkiem dogodnego okna. Przelot musi mieć co najmniej 120 sekund ciągłej widoczności geometrycznej na wysokości co najmniej 25° i osiągnąć przynajmniej 40°. ISS pozostaje oświetlona przez Słońce, a lokalnie Słońce jest co najmniej 6° pod horyzontem. Dla trwającego przelotu musi pozostać co najmniej minuta obserwacji. Dopisek o chmurach wykorzystuje prognozę dla punktu maksymalnej wysokości.

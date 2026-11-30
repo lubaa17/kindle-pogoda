@@ -7,6 +7,31 @@ import requests
 from lunar_conjunctions import minimum, windows
 
 
+def next_observable_iss_pass(sample, now_offset):
+    """Select a near-term pass with a sustained, high, sunlit arc."""
+    lead = 60 * 60
+    minimum_altitude, peak_altitude = 25, 40
+
+    def state(seconds):
+        altitude, sun_altitude, eclipsed = sample(seconds)
+        # windows() uses a shared 5° elevation cutoff and −6° solar cutoff.
+        elevation = altitude - minimum_altitude + 5
+        return (9 if eclipsed else 0, elevation, elevation, sun_altitude)
+
+    # A pass starting just inside the alert window may end several minutes later.
+    end = now_offset + lead + 15 * 60
+    for begin, finish in windows(state, 0, end, step=5):
+        if begin > now_offset + lead:
+            break
+        if finish - begin < 120 or finish - max(begin, now_offset) < 60:
+            continue
+        peak, negative_altitude = minimum(lambda t: (-sample(t)[0],), begin,
+                                          max(begin, finish-1), step=10)
+        if -negative_altitude >= peak_altitude:
+            return begin, finish, peak, -negative_altitude
+    return None
+
+
 def iss_events(now, observer_at, ephem, clouds):
     response = requests.get(
         "https://celestrak.org/NORAD/elements/gp.php",
@@ -23,26 +48,25 @@ def iss_events(now, observer_at, ephem, clouds):
     origin = now.astimezone(timezone.utc)
     start = origin - timedelta(minutes=15)
 
-    def state(seconds):
+    def sample(seconds):
         when = start + timedelta(seconds=seconds)
         observer = observer_at(when)
         iss.compute(observer)
-        sun = math.degrees(float(ephem.Sun(observer).alt))
-        altitude = math.degrees(float(iss.alt))
-        return (0, altitude-10, altitude-10, sun) if not iss.eclipsed else (9, 0, 0, sun)
+        return (math.degrees(float(iss.alt)),
+                math.degrees(float(ephem.Sun(observer).alt)),
+                iss.eclipsed)
 
-    end = 18*3600 + 900
-    for a, b in windows(state, 0, end, step=15):
-        begin, finish = (start+timedelta(seconds=x) for x in (a,b))
-        if finish <= origin:
-            continue
-        peak_offset, negative_alt = minimum(lambda x: (-state(x)[1]-10,), a, max(a, b-1))
-        cover = clouds(begin + (finish-begin)/2)
-        suffix = " · chmury" if cover is not None and cover >= 75 else ""
-        return [("ISS", f"{-negative_alt:.0f}°{suffix}",
-                 {"observation_start": begin, "observation_end": finish,
-                  "peak_time": start + timedelta(seconds=peak_offset)})]
-    return []
+    selected = next_observable_iss_pass(sample, (origin-start).total_seconds())
+    if selected is None:
+        return []
+    a, b, peak, altitude = selected
+    begin, finish = (start+timedelta(seconds=x) for x in (a,b))
+    peak_time = start + timedelta(seconds=peak)
+    cover = clouds(peak_time)
+    suffix = " · chmury" if cover is not None and cover >= 75 else ""
+    return [("ISS", f"{altitude:.0f}°{suffix}", {
+        "observation_start": begin, "observation_end": finish, "peak_time": peak_time,
+    })]
 
 
 def observable_window(start, end, predicate, step=60):
