@@ -175,8 +175,8 @@ def weather_svg(code, temp_c=15, size=60):
               + place_precipitation(RAINDROP, 45, 53, 1.05))
     elif code in (95, 96, 99):
         if size == 192:
-            bolt = ('<path d="M33.4 48.5H39L33.4 55.3H38L28.4 63.3L31.3 56.8H26.5Z" '
-                    'fill="#383838" stroke="#222" stroke-width="1.1" stroke-linejoin="round"/>')
+            bolt = ('<path d="M34.5 40.5H39.2L34.1 50.2H42L26.7 66L31 54.8H23.9Z" '
+                    'fill="#F7F7F7" stroke="#222" stroke-width="1.5" stroke-linejoin="round"/>')
             stone = ('<path d="M-2.9 -1.4Q-2.8 -2.4 -1.5 -2.8L0.6 -3.1Q1.5 -3.1 2.2 -2.4'
                      'L3 -0.8Q3.4 0 2.8 0.9L1.5 2.5Q0.7 3.1 -0.2 2.9L-2 2.3'
                      'Q-3 1.9 -3.2 1Z" fill="#D8D8D8" stroke="#414141" stroke-width="1.1"/>'
