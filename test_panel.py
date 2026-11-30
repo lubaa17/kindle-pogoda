@@ -74,6 +74,9 @@ if "--precipitation-preview" in sys.argv:
  geometry_js = r"""
  const row = document.querySelector('.curr-row');
  const program = () => {PRODUCTION_SCRIPT};
+ const output = document.createElement('pre');
+ output.id = 'geometry-result';
+ document.body.append(output);
  document.fonts.ready.then(() => {
    const failures = [];
    const cases = CASES;
@@ -98,10 +101,9 @@ if "--precipitation-preview" in sys.argv:
    const compactFits = bar.scrollWidth <= bar.clientWidth;
    if (!(fullUpdate && shortenedUpdate && compactFits))
      failures.push({fullUpdate, shortenedUpdate, compactFits});
-   const output = document.createElement('pre');
-   output.id = 'geometry-result';
    output.textContent = JSON.stringify({cases: cases.length, failures});
-   document.body.append(output);
+ }).catch(error => {
+   output.textContent = JSON.stringify({failures: [String(error)]});
  });
  """
  geometry_js = geometry_js.replace("PRODUCTION_SCRIPT", script).replace("CASES", json.dumps(combinations))
@@ -109,7 +111,7 @@ if "--precipitation-preview" in sys.argv:
  filename.write_text(f'<!doctype html><meta charset="utf-8"><style>{css}</style>'
                      f'<div class="main"><div class="left-col">{shell}</div></div>'
                      f'{soup.select_one(".top")}<script>{geometry_js}</script>',encoding="utf-8")
- result = subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu","--dump-dom",
+ result = subprocess.run(["google-chrome","--headless","--no-sandbox","--disable-gpu","--virtual-time-budget=5000","--dump-dom",
                           filename.resolve().as_uri()],capture_output=True,text=True,check=True,timeout=60)
  evidence = BeautifulSoup(result.stdout,"html.parser").select_one("#geometry-result")
  assert evidence is not None, "Brak wyniku kontroli geometrii w Chromium"
