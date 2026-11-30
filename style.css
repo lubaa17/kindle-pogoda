@@ -32,9 +32,7 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .hgrid div { border-right: 1px solid #CCCCCC; height: 100%; }
 .hgrid div:last-child { border-right: none; }
 .pbar { position: absolute; bottom: 64px; width: 18px; z-index: 1; }
-.bar-rain { background: #555; }
-.bar-snow { background: #FFF; border: 1.5px solid #111; }
-.bar-sleet { background: repeating-linear-gradient(45deg, #333, #333 3px, #FFF 3px, #FFF 6px); border: 1px solid #111; }
+.precipitation-fill { display: block; }
 .hcols { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 11px; margin-top: 2px; position: relative; z-index: 2; }
 .astro { display: flex; align-items: center; gap: 14px; padding: 4px 6px; height: 94px; }
 .astro-txt { display: flex; flex-direction: column; justify-content: center; flex: 1; }

@@ -38,11 +38,17 @@ jobs:
           DEVICE_READINGS_TOKEN: ${{ secrets.DEVICE_READINGS_TOKEN }}
           MET_USER_AGENT: ${{ vars.MET_USER_AGENT }}
         run: python weather_station.py
+      - name: Podgląd symboli opadów
+        if: github.ref == 'refs/heads/kindle-2.0-final'
+        run: python test_panel.py --precipitation-preview
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/main'
         with:
           name: kindle-weather-preview
-          path: weather.png
+          path: |
+            weather.png
+            podglad-opadow.png
+            podglad-malych-opadow.png
       - name: Zapis na GitHub
         if: github.ref == 'refs/heads/main'
         run: |

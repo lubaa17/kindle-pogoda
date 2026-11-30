@@ -111,6 +111,53 @@ def wmo_info(code):
     m.update({56:("Marznąca mżawka","Marz. mżawka"),57:("Silna marznąca mżawka","Marz. mżawka"),66:("Marznący deszcz","Marz. deszcz"),67:("Silny marznący deszcz","Marz. deszcz"),77:("Ziarna śnieżne","Ziarna śn."),81:("Przelotny deszcz","Przel. deszcz"),86:("Silny przelotny śnieg","Przel. śnieg")})
     return m.get(code, ("Brak danych", "—"))
 
+# Each motif fits a centred 10 × 10 view box. Bars reuse the same shapes.
+SNOWFLAKE = (
+    '<path d="M0 -4.8V4.8 M-4.15 -2.4L4.15 2.4 M-4.15 2.4L4.15 -2.4 '
+    'M-1.3 -3.7L0 -2.6L1.3 -3.7 M-1.3 3.7L0 2.6L1.3 3.7 '
+    'M-3.85 -0.8L-2.3 -1.3L-2.55 -2.95 M3.85 0.8L2.3 1.3L2.55 2.95 '
+    'M-3.85 0.8L-2.3 1.3L-2.55 2.95 M3.85 -0.8L2.3 -1.3L2.55 -2.95" '
+    'fill="none" stroke="#111" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>'
+)
+RAINDROP = '<path d="M0 -4.8C-1.1 -2.5 -3.2 -0.8 -3.2 1.35a3.2 3.2 0 0 0 6.4 0C3.2 -0.8 1.1 -2.5 0 -4.8Z" fill="#242424"/>'
+HAILSTONE = (
+    '<path d="M-1.8 -3.8L2.1 -3.5L4 0L1.8 3.8L-2.1 3.5L-4 0Z" '
+    'fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/>'
+    '<path d="M-1.8 -3.8L-0.8 -0.25L4 0L1.8 3.8L-2.1 3.5L-0.8 -0.25Z" fill="#555"/>'
+)
+RAIN_CODES = (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
+SNOW_CODES = (71, 73, 75, 77, 85, 86)
+HAIL_CODES = (96, 99)
+
+
+def place_precipitation(motif, x, y, scale):
+    return f'<g transform="translate({x} {y}) scale({scale})">{motif}</g>'
+
+
+def precipitation_bar(code, height):
+    if code in RAIN_CODES:
+        label, motifs = "Deszcz", (RAINDROP, RAINDROP)
+    elif code in SNOW_CODES:
+        label, motifs = "Śnieg", (SNOWFLAKE, SNOWFLAKE)
+    elif code == 68:
+        label, motifs = "Deszcz ze śniegiem", (RAINDROP, SNOWFLAKE)
+    elif code in HAIL_CODES:
+        label, motifs = "Grad", (HAILSTONE, HAILSTONE)
+    else:
+        return '<div class="bar-unknown" style="height:100%" aria-label="Nieokreślony rodzaj opadu"></div>'
+
+    rows = max(1, (height-1)//8)
+    scale = min(0.68, (height-0.8)/11)
+    symbols = []
+    for row in range(rows):
+        y = (row+0.5)*height/rows
+        symbols.extend(place_precipitation(motif, x, y, scale)
+                       for x, motif in zip((5, 13), motifs))
+    return (f'<svg class="precipitation-fill" width="18" height="{height}" viewBox="0 0 18 {height}" '
+            f'role="img" aria-label="{label}"><rect x=".45" y=".45" width="17.1" height="{height-.9}" '
+            f'rx="1.1" fill="#F5F5F5" stroke="#555" stroke-width=".9"/>{"".join(symbols)}</svg>')
+
+
 def weather_svg(code, temp_c=15, size=60):
     if code is None or code not in (0,1,2,3,45,48,51,53,55,56,57,61,63,65,66,67,68,71,73,75,77,80,81,82,85,86,95,96,99):
         return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64"><text x="32" y="36" text-anchor="middle">—</text></svg>'
@@ -125,13 +172,19 @@ def weather_svg(code, temp_c=15, size=60):
     elif code in (51,53,55,56,57,61,63,65,66,67,80,81,82):
         drops = (22,32,42) if code in (51,61,80) else ((19,27,35,43) if code in (53,63,81) else (16,22,28,34,40,46))
         fx = '<g stroke="#111" stroke-width="2.2" stroke-linecap="round">' + "".join(f'<line x1="{x}" y1="47" x2="{x-3}" y2="56"/>' for x in drops) + '</g>'
-    elif code in (71,73,75,77,85,86):
-        flakes = (22,32,42) if code in (71,85) else (17,25,33,41,49)
-        fx = '<g stroke="#111" stroke-width="1.8" stroke-linecap="round">' + "".join(f'<line x1="{x-3}" y1="52" x2="{x+3}" y2="52"/><line x1="{x}" y1="49" x2="{x}" y2="55"/>' for x in flakes) + '</g>'
+    elif code in SNOW_CODES:
+        large = size >= 100
+        positions = ((19, 52), (32, 56), (45, 52)) if code in (71, 85) else ((17, 52), (27, 56), (37, 52), (47, 56))
+        if not large:
+            positions = ((20, 54), (32, 54), (44, 54))
+        fx = "".join(place_precipitation(SNOWFLAKE, x, y, 0.82 if large else 1.16)
+                     for x, y in positions)
     elif code == 68:
-        fx = '<g stroke="#111" stroke-width="2.1" stroke-linecap="round"><line x1="21" y1="47" x2="18" y2="56"/><line x1="39" y1="47" x2="36" y2="56"/><line x1="27" y1="52" x2="33" y2="52"/><line x1="30" y1="49" x2="30" y2="55"/></g>'
-    elif code in (95,96,99):
-        hail = '<circle cx="20" cy="54" r="2.2" fill="#FFF" stroke="#111" stroke-width="1.3"/><circle cx="44" cy="54" r="2.2" fill="#FFF" stroke="#111" stroke-width="1.3"/>' if code in (96,99) else ""
+        fx = (place_precipitation(RAINDROP, 19, 53, 1.05)
+              + place_precipitation(SNOWFLAKE, 32, 55, 1.16)
+              + place_precipitation(RAINDROP, 45, 53, 1.05))
+    elif code in (95, 96, 99):
+        hail = "".join(place_precipitation(HAILSTONE, x, 54, 1.05) for x in (18, 46)) if code in HAIL_CODES else ""
         fx = f'<polygon points="33,42 25,53 31,53 28,62 40,49 34,49" fill="#F2F2F2" stroke="#111" stroke-width="1.8"/>{hail}'
     # Hero only: broaden the cloud and keep precipitation compact below it.
     if size == 192 and code not in (0,1,2):
@@ -308,8 +361,8 @@ def build_html():
         if h_prec[i] is not None and h_prec[i] > 0:
             bh = min(28, max(4, int(h_prec[i] * 12)))
             hc = nth(hourly.get('precipitation_code', ()), off+i+1, h_codes[i])
-            cls = "bar-snow" if hc in (71,73,75,77,85,86) else ("bar-sleet" if hc == 68 else "bar-rain" if hc in (51,53,55,56,57,61,63,65,66,67,80,81,82) else "bar-unknown")
-            bars_html += f'<div class="pbar {cls}" style="left:{xs[i]-9}px;height:{bh}px"></div>'
+            bars_html += (f'<div class="pbar" style="left:{xs[i]-9}px;height:{bh}px">'
+                          f'{precipitation_bar(hc, bh)}</div>')
 
     x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5)) if len(valid)==5 else ""
@@ -331,8 +384,8 @@ def build_html():
         if d_psum is None: d_bar = '<div class="dbar-wrap">—</div>'
         elif d_psum > 0:
             dbh = min(22, max(6, int(d_psum * 4)))
-            db_cls = "bar-snow" if dc in (71,73,75,85,86) else ("bar-sleet" if dc == 68 else "bar-rain")
-            d_bar = f'<div class="dbar-wrap"><div class="dbar {db_cls}" style="height:{dbh}px"></div></div>'
+            d_bar = (f'<div class="dbar-wrap"><div class="dbar" style="height:{dbh}px">'
+                     f'{precipitation_bar(dc, dbh)}</div></div>')
         _, short_d = wmo_info(dc)
         days_html += f'<div class="{d_cls}"><div class="dhead"><div class="dname">{dni_s[wd]}</div><div class="ddate">{dt_d:%d.%m}</div></div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
 
@@ -481,7 +534,7 @@ def build_html():
     with open("dashboard.html", "w", encoding="utf-8") as f:
         f.write(html)
 
-def render_png():
+def render_png(output="weather.png"):
     browser = os.getenv("CHROMIUM_BIN") or next(
         (path for name in ("google-chrome", "chromium", "chromium-browser")
          if (path := shutil.which(name))), None)
@@ -499,7 +552,7 @@ def render_png():
             gray = image.convert("L").point([round(i/17)*17 for i in range(256)])
             pending = raw.with_name("weather.png")
             gray.save(pending)
-            pending.replace("weather.png")
+            pending.replace(output)
 
 
 if __name__ == "__main__":

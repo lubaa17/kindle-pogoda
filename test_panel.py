@@ -1,4 +1,4 @@
-import weather_station as s, data_providers as d, datetime, os, json, html
+import weather_station as s, data_providers as d, datetime, os, json, html, sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
 class Fixed(datetime.datetime):
@@ -9,11 +9,16 @@ css=Path('style.css').read_text(); cases=[]
 phases=[(0,True,'Nów'),(15,True,'Przybywający sierp'),(50,True,'Pierwsza kwadra'),(85,True,'Garbaty przybywający'),(100,True,'Pełnia'),(100,True,'Pełnia Grzybiarzy'),(100,True,'Superpełnia'),(75,False,'Garbaty ubywający'),(50,False,'Ostatnia kwadra'),(10,False,'Malejący sierp')]
 events=[('Zorza polarna','Kp 9 · pozostały 2 godz.'),('Perseidy','ZHR 100'),('Możliwe obłoki srebrzyste','za 1 godz.'),('Księżyc + Jowisz','3,2°'),('ISS','22:15'),('Kometa','22:40')]
 zodiacs=['Baran','Byk','Bliźnięta','Rak','Lew','Panna','Waga','Skorpion','Strzelec','Koziorożec','Wodnik','Ryby']
-def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None):
+def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None,hourly_codes=None,hourly_precipitation=None):
  w=d.blank(now); w.update(source='TEST',temperature_source='TEST',pressure_previous=1000)
  w['current'].update(temperature_2m=temp,apparent_temperature=temp-8,relative_humidity_2m=99,wind_speed_10m=89,wind_direction_10m=225,pressure_msl=987,weather_code=code)
  w['hourly'].update(temperature_2m=[temp+i for i in range(12)],weather_code=[code]*12,precipitation=([0,12,8,4,15,1]*2 if load else [0]*12),precipitation_probability=[100 if load else 0]*12)
  w['daily'].update(weather_code=[99,75,68,65,45,2,0],temperature_2m_max=[-10,-2,3,12,21,30,35],temperature_2m_min=[-24,-15,-5,0,8,15,20],precipitation_sum=[40,25,12,35,0,0,0] if load else [0]*7,sunrise=['2026-09-26T06:22']*7,sunset=['2026-09-26T18:12']*7)
+ if hourly_codes is not None:
+  w["hourly"]["weather_code"] = hourly_codes
+  w["hourly"]["precipitation_code"] = hourly_codes
+ if hourly_precipitation is not None:
+  w["hourly"]["precipitation"] = hourly_precipitation
  s.fetch_weather=lambda n:w
  pollen=d.pollen_index({'alder_pollen':120,'birch_pollen':85,'grass_pollen':30,'mugwort_pollen':20,'ragweed_pollen':18,'olive_pollen':5}) if load==2 else []
  s.fetch_air_pollen_biomet=lambda *a:('TEST',150 if load else 5,pollen,('Niekorzystny' if load else 'Korzystny',''))
@@ -50,6 +55,13 @@ for planet in ('Merkury','Wenus','Mars','Jowisz','Saturn','Uran','Neptun'):
   start=now+datetime.timedelta(minutes=offset)
   meta={'observation_start':start,'observation_end':start+datetime.timedelta(hours=3),'closest_visible':start+datetime.timedelta(hours=1)}
   render('06A.3.2: '+planet+' / '+str(offset),load=1,custom_events=[('Księżyc + '+planet,'0,6°'+(' · optyka' if planet in ('Uran','Neptun') else ''),meta)])
+if "--precipitation-preview" in sys.argv:
+ codes = [73, 73, 63, 68, 99, 73] * 2
+ render("Opady — porównanie",code=73,load=1,hourly_codes=codes,hourly_precipitation=[0,1.6,1.6,1.6,1.6,0.2]*2)
+ s.render_png("podglad-opadow.png")
+ render("Opady — deszcz ze śniegiem",code=68,load=1,hourly_codes=codes,hourly_precipitation=[0,0.4,0.4,0.4,0.4,0.4]*2)
+ s.render_png("podglad-malych-opadow.png")
+
 # Self-contained iframe keeps original dashboard CSS and JS isolated.
 Path('Kindle_panel_diagnostyczny.html').write_text('''<!doctype html><meta charset=utf-8><title>Kindle – panel diagnostyczny</title><style>body{font:16px system-ui;background:#eee;margin:16px}iframe{width:800px;height:600px;border:1px solid #999;background:white}select,button{font:inherit;padding:8px}p{max-width:800px}</style><h1>Kindle – panel diagnostyczny</h1><p>Dane syntetyczne, nie prognoza. Wybierz scenariusz. Dashboard 800 × 600.</p><select id=s></select> <button id=prev>←</button> <button id=next>→</button><p id=status></p><iframe id=f title="Dashboard"></iframe><script>const cases='''+json.dumps(cases,ensure_ascii=False).replace('</','<\\/')+''';const s=document.querySelector('#s'),f=document.querySelector('#f');cases.forEach((c,i)=>s.add(new Option(c[0],i)));function show(){f.srcdoc=cases[+s.value][1];document.querySelector('#status').textContent=(+s.value+1)+' / '+cases.length;}s.onchange=show;prev.onclick=()=>{s.selectedIndex=(s.selectedIndex+cases.length-1)%cases.length;show()};next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%cases.length;show()};s.selectedIndex=cases.length-3;show();</script>''',encoding='utf8')
 print('Scenariusze:',len(cases))

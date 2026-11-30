@@ -329,3 +329,9 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 - Linia 21: rozkład obowiązujący 1–30 listopada 2026 przepisano z oficjalnego PDF i sprawdzono na obrazie tabeli. Przed użyciem danych program weryfikuje SHA-256 oryginalnego PDF. Od 1 grudnia używany jest nowy rozkład miasta. https://transport.grudziadz.pl/wp-content/uploads/2026/10/21-01-11-2026-1.pdf
 - Objazdy: komunikat wprost wymieniający przystanek autobusowy, kierunek i okno godzinowe może automatycznie ukryć odjazdy z tego przystanku. Pozostałe komunikaty pozostają sygnalizowane do sprawdzenia. Linia R wymaga aktualnego oficjalnego PDF w sezonie, a poza sezonem nie pokazuje kursów.
 - Zorza: dodatni lokalny indeks OVATION pojawia się w istniejącej ramce, gdy świeża prognoza modelu pokrywa się czasowo z początkiem okna obserwacji. To indeks komórki modelu, a prawdopodobieństwo lokalnej obserwacji zależy także od chmur, ciemności i horyzontu. Wiatr słoneczny, gęstość protonów i Bz GSM są zapisywane diagnostycznie przy sygnale zorzy. Dane z nieaktywnych lub przeterminowanych rekordów są pomijane. https://services.swpc.noaa.gov/json/rtsw/
+
+### RC4 — piktogramy i słupki opadów
+
+- Śnieg: sześciopromienne płatki z rozgałęzieniami. Deszcz ze śniegiem łączy krople i płatek w jednej ikonie. Grad w burzy ma kształt oszlifowanej bryłki lodu.
+- Słupki godzinowe i dzienne używają wspólnego wzoru zależnego od kodu opadu: krople, płatki, kropla obok płatka lub bryłki gradu. Dla nierozpoznanego rodzaju pozostaje osobna szara sygnatura. Wysokości słupków zachowują dotychczasową skalę.
+- Dwa podglądy diagnostyczne używają kontrolowanych danych testowych, żeby zestawić wszystkie rodzaje opadów oraz sprawdzić czytelność bardzo niskich słupków. Obraz pogody nadal powstaje z rzeczywistych danych.
