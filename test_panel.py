@@ -71,7 +71,7 @@ if "--precipitation-preview" in sys.argv:
  codes = [None, 0, 1, 2, 3, 45, 48, *s.RAIN_CODES, *s.SNOW_CODES, 68, 95, *s.HAIL_CODES]
  temperatures = [-100, -99, -12, -1, 0, 9, 40, 99, 100, None]
  combinations = [[s.fmt(value, "°C"),s.weather_svg(code,value,192)] for value in temperatures for code in codes]
- geometry_js = """
+ geometry_js = r"""
  const row = document.querySelector('.curr-row');
  const program = () => {PRODUCTION_SCRIPT};
  document.fonts.ready.then(() => {
@@ -89,6 +89,15 @@ if "--precipitation-preview" in sys.argv:
      if (box.left - glyphs.right < 7 || box.width < 114 || box.right > row.getBoundingClientRect().right)
        failures.push([temperature, box.left - glyphs.right, box.width]);
    }
+   const bar = document.querySelector('.top-l');
+   const update = bar.querySelectorAll('.top-info')[1];
+   const fullUpdate = /^Aktualizacja \d{2}:\d{2}$/.test(update.textContent);
+   bar.style.maxWidth = '350px';
+   program();
+   const shortenedUpdate = /^Akt\. \d{2}:\d{2}$/.test(update.textContent);
+   const compactFits = bar.scrollWidth <= bar.clientWidth;
+   if (!(fullUpdate && shortenedUpdate && compactFits))
+     failures.push({fullUpdate, shortenedUpdate, compactFits});
    const output = document.createElement('pre');
    output.id = 'geometry-result';
    output.textContent = JSON.stringify({cases: cases.length, failures});

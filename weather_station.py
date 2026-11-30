@@ -432,7 +432,7 @@ def build_html():
     sp = occasions(now, SPECIAL_DAYS, ephem)
     top_date = f"{dni_f[now.weekday()]}, {now.day} {mies[now.month]} {now.year}"
     short_date = f"{dni_s[now.weekday()].title()}, {now:%d.%m.%Y}"
-    top_parts = [(top_date, short_date), (f"Akt. {now:%H:%M}", f"Akt. {now:%H:%M}")]
+    top_parts = [(top_date, short_date), (f"Aktualizacja {now:%H:%M}", f"Akt. {now:%H:%M}")]
     if im: top_parts.append((f"Im. {im}", f"Im. {im}"))
     if sp:
         short_sp = sp
@@ -485,15 +485,35 @@ def build_html():
       if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
       const bar = document.querySelector('.top-l');
       const parts = [...bar.querySelectorAll('.top-info')];
+      const fullLabels = parts.map(el => el.textContent);
+      const fits = () => bar.scrollWidth <= bar.clientWidth;
+      const restoreLabels = () => {{
+        for (const [i, el] of parts.entries()) {{
+          const previous = el.textContent;
+          el.textContent = fullLabels[i];
+          if (!fits()) el.textContent = previous;
+        }}
+      }};
       const fit = () => {{
-        if (bar.scrollWidth <= bar.clientWidth) return;
+        bar.style.removeProperty('--info-size');
+        for (const [i, el] of parts.entries()) {{
+          el.classList.remove('top-truncate');
+          el.textContent = fullLabels[i];
+        }}
+        if (fits()) return;
         for (const el of [...parts].reverse()) {{
           el.textContent = el.dataset.short;
-          if (bar.scrollWidth <= bar.clientWidth) return;
+          if (fits()) {{
+            restoreLabels();
+            return;
+          }}
         }}
         for (const size of [12, 11.5, 11, 10.5]) {{
           bar.style.setProperty('--info-size', size + 'px');
-          if (bar.scrollWidth <= bar.clientWidth) return;
+          if (fits()) {{
+            restoreLabels();
+            return;
+          }}
         }}
         // Preserve date, update and battery; truncate only remaining long information.
         const last = parts[parts.length - 1];

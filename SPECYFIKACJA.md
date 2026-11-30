@@ -341,3 +341,7 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 - Słupki pokazują typ jasnością wypełnienia: ciemny deszcz, jasny śnieg, średnioszary grad. Dla kodu mieszanego deszczu ze śniegiem zastosowano skośne pasy w odcieniach obu opadów. Zestaw kodów nie rozróżnia osobnego opadu śniegu z gradem. Wysokość słupka wynika z tej samej skali.
 - Duży piktogram ustawiono niżej, w węższym polu. Pole temperatury dostaje szerokość potrzebną do wyświetlenia tekstu, a skrajnie długi odczyt może zmniejszyć czcionkę. Płatki i krople zachowują swój kształt.
 - Kierunki MZK zaczynają od pełnych nazw. Dłuższe nazwy dostają wielokropek po wyczerpaniu miejsca. Mechanizm próbuje przywrócić pełne nazwy, gdy skrócenie innych odjazdów zwolni miejsce.
+
+### RC6 — etykieta aktualizacji
+
+- Górny pasek zaczyna od „Aktualizacja HH:MM”. Skrót „Akt.” jest używany, gdy pełne etykiety się nie mieszczą. Po załadowaniu czcionki dopasowanie liczy się od nowa. Jeśli inne skróty zwolnią miejsce, program próbuje przywrócić pełne etykiety.
