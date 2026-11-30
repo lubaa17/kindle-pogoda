@@ -381,8 +381,12 @@ def build_html():
 
     allergy_html = ""
     if pollen:
-        items=[f'{html_lib.escape(name)} {pct}% ({fmt(v,digits=1)})' for name,pct,v in pollen]
-        allergy_html = '<div class="pollen-row">'+ui_icon("pollen")+'<div><b>Pyłki (ziaren/m³, indeks szac.):</b> '+ ' · '.join(items)+'</div></div>'
+        items = [f'<span class="pollen-item">{html_lib.escape(name)} '
+                 f'<strong>{pct}% ({fmt(v, digits=1)})</strong></span>'
+                 for name, pct, v in pollen]
+        allergy_html = ('<div class="pollen-row">' + ui_icon("pollen")
+                        + '<div><b>Pyłki (% szac., ziaren/m³):</b> '
+                        + ' · '.join(items) + '</div></div>')
     astro_cls = "astro-txt centered" if not astro_evs else "astro-txt"
     astro_count = len(astro_evs)
     astro_sub = render_events(astro_evs, now)
@@ -407,11 +411,10 @@ def build_html():
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
         if times:
-            mzk_parts.append(f'<div class="mzk-c{i}">{ui_icon(icon)} <b>{label}</b><br>{" ".join(times)}</div>')
-    if notice:
-        notice_label = notice if isinstance(notice, str) else "Komunikaty MZK"
-        mzk_parts.append('<div style="margin-left:auto;white-space:nowrap;padding-left:8px">'
-                         + html_lib.escape(notice_label) + "</div>")
+            mzk_parts.append(f'<div class="mzk-stop"><div class="mzk-heading">{ui_icon(icon)} '
+                             f'<b>{label}</b></div>{" ".join(times)}</div>')
+    if isinstance(notice, str):
+        mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
     rooms_size = ' style="height:290px"' if not mzk_parts else ''
 
@@ -459,7 +462,7 @@ def build_html():
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{fmt(hum,"%")}</b></div>
           <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
-          <div>{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{allergy_html}
+          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{allergy_html}
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
@@ -541,9 +544,9 @@ def build_html():
         fitTemperature();
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
-        const groups = mzk.querySelectorAll('[class^="mzk-c"]');
-        const limit = mzk.clientHeight - 8;
+        const groups = mzk.querySelectorAll('.mzk-stop');
         for (const column of groups) {{
+          const limit = column.clientHeight;
           if (column.scrollHeight <= limit) continue;
           const directions = [...column.querySelectorAll('.mzk-direction')];
           const full = directions.map(direction => direction.textContent);
