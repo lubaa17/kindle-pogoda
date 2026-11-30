@@ -115,7 +115,8 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .hero-icon, .hero-icon svg { height:138px; }
 .hero-icon svg { overflow:hidden; }
 .has-retro .zart { width:43px; height:43px; flex-shrink:0; }
-.has-retro .zretro { font-size:9.5px; line-height:11px; }
+.has-retro .zretro { font-size:9.5px; line-height:11px; font-weight:normal; }
+.zretro strong, .zretro span { display:block; }
 .zmoon { display:flex; align-items:center; gap:3px; flex-shrink:0; }
 
 /* Static astronomy: no scrolling. */

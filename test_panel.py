@@ -216,6 +216,9 @@ if "--precipitation-preview" in sys.argv:
  assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
  assert layout["hasTwoRows"] and layout["headerFits"], layout
  assert len(soup.select(".astro-clock strong")) == 8
+ assert soup.select_one(".zretro strong").get_text() == "Retrogradacja"
+ assert soup.select_one(".zretro span").get_text() == "Merkury, Wenus, Mars"
+
  assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
  print("Odstępy i wysokości kafelków:", layout)
 

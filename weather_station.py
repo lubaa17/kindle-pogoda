@@ -434,7 +434,11 @@ def build_html():
     astro_sub = render_events(astro_evs, now)
     z_parts = z_title.split(" ", 1)
     z_name_txt = nth(z_parts, 1, "—")
-    retro_html = f'<div class="zretro">{", ".join(retro_l).replace(" (R)", "") } (R)</div>' if retro_l else ""
+    retro_html = ""
+    if retro_l:
+        planets = [entry.partition(" ")[2].removesuffix(" (R)") for entry in retro_l]
+        retro_html = ('<div class="zretro"><strong>Retrogradacja</strong><span>'
+                      + html_lib.escape(", ".join(planets)) + '</span></div>')
 
     groups, unavailable, notice = departure_board(now)
     mzk_labels = (("tram", "Chełmińska (2 → Tarpno)"),
