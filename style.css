@@ -204,8 +204,8 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .ring-snow { background:#222; }
 .hero-icon:has(> .sensor-battery) { position:relative; padding:16px 34px 0 0; }
 .hero-icon > .sensor-battery { position:absolute; top:2px; right:9.5px; width:23px; height:14px; }
-.room-illustration { position:relative; flex-shrink:0; }
-.room-illustration > .sensor-battery { position:absolute; left:calc(100% + 5px); top:50%; transform:translateY(-50%); }
+.rcell:has(> .sensor-battery) { position:relative; }
+.rcell > .sensor-battery { position:absolute; top:7px; right:8px; }
 .mzk-sparse { display:flex; flex-wrap:wrap; justify-content:center; align-content:center; gap:2px 6px; font-size:12px; line-height:13px; }
 .mzk-sparse .mzk-heading { flex-basis:100%; justify-content:center; }
 .mzk-sparse .mzk-heading b { min-width:0; overflow:hidden; text-overflow:ellipsis; }

@@ -38,7 +38,7 @@ przy poziomie od ponad 3% do 10%, a od 0% do 3% włącznie pokazuje baterię
 przekreśloną. Gdy czujnik zwraca jedynie stan `low`, panel pokazuje słabą
 baterię bez progu procentowego. Bateria Balkonu pojawia się nad głównym
 piktogramem pogody, w osi z ostrzeżeniem IMGW. W kafelkach poziome ikony
-baterii są obok ikon pokoi. Opcjonalne pola w danych wejściowych to
+baterii są w prawych górnych rogach. Opcjonalne pola w danych wejściowych to
 `battery_pct` lub `battery_state` oraz `battery_at`. Dane o baterii czujnika
 starsze niż 12 godzin są pomijane. Krok Actions „Odczyty Tuya” zapisuje
 format dostępny dla każdego czujnika bez wartości odczytów baterii.

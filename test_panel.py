@@ -197,7 +197,7 @@ if "--precipitation-preview" in sys.argv:
      const gap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight) - rooms.bottom;
      const clipped = [...document.querySelectorAll('.rcell')].some(cell => {
        const tile = cell.getBoundingClientRect();
-       return [...cell.children, ...cell.querySelectorAll('.sensor-battery')].some(child => {
+       return [...cell.children].some(child => {
          const content = child.getBoundingClientRect();
          return content.bottom > Math.min(rooms.bottom, tile.bottom) + 1
            || content.left < tile.left - 1 || content.right > tile.right + 1;
@@ -244,12 +244,14 @@ if "--precipitation-preview" in sys.argv:
    const headerFits = header.scrollWidth <= header.clientWidth
      && header.textContent.includes('Dzień Ojca') && document.querySelector('.bat-txt').textContent.includes('%');
    const withStops = measure();
-   const roomBatteries = [...document.querySelectorAll('.room-illustration > .sensor-battery')];
+   const roomBatteries = [...document.querySelectorAll('.rcell > .sensor-battery')];
    const roomBatteriesFit = roomBatteries.length === 3 && roomBatteries.every(icon => {
      const battery = icon.getBoundingClientRect();
-     const room = icon.previousElementSibling.getBoundingClientRect();
+     const tile = icon.parentElement.getBoundingClientRect();
+     const room = icon.nextElementSibling.getBoundingClientRect();
      return battery.width > battery.height && battery.left > room.right
-       && battery.top >= room.top && battery.bottom <= room.bottom;
+       && battery.top - tile.top >= 7 && battery.top - tile.top <= 8
+       && tile.right - battery.right >= 8 && tile.right - battery.right <= 9;
    });
    document.querySelector('.mzk').remove();
    document.querySelector('.rooms').style.height = '290px';

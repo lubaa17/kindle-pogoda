@@ -655,9 +655,9 @@ def build_html():
           </div>
         </div>
         <div class="rooms"{rooms_size}>
-          <div class="rcell"><span class="room-illustration">{ui_icon('salon')}{battery_icons["living"]}</span><div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
-          <div class="rcell"><span class="room-illustration">{ui_icon('bed')}{battery_icons["bedroom"]}</span><div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
-          <div class="rcell"><span class="room-illustration">{ui_icon('bear')}{battery_icons["child"]}</span><div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
+          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
+          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
+          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
           <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>
