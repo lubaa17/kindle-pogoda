@@ -47,10 +47,13 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .astro-txt { display: flex; flex-direction: column; justify-content: center; flex: 1; }
 .astro-txt.centered { align-items: center; text-align: center; }
 .aev { font-size: 11px; margin-top: 4px; background: #E2E2E2; padding: 3px 6px; border-radius: 5px; border-left: 3px solid #111; }
-.rooms { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; background: #E0E0E0; border-radius: 12px; height: 248px; max-height: 100%; min-height: 0; align-self: end; border: 1px solid #BDBDBD; overflow: hidden; }
+.rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; background: #E0E0E0; border-radius: 12px; height: 248px; max-height: 100%; min-height: 0; align-self: end; border: 1px solid #BDBDBD; overflow: hidden; }
 .rcell { padding: 8px 6px; border: 0.5px solid #BDBDBD; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; }
 .rtitle { font-size: 13px; color: #222; }
-.rcell b { font-size: 15.5px; }
+.rcell b { font-size: 15.5px; white-space: nowrap; }
+.rcell b:has(.humidity-drop) { font-size: 14px; }
+.humidity-value { white-space: nowrap; }
+.humidity-drop { vertical-align: -2px; }
 .zcell { text-align: center; align-items: center; justify-content: space-between; padding: 8px 6px; }
 .zname { font-size: 14px; font-weight: bold; }
 .zdiv { width: 82%; height: 1px; background: #B5B5B5; }

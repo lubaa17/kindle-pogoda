@@ -318,6 +318,20 @@ def fmt(v, unit="", digits=0):
     if value == 0: value = 0
     return f"{value:.{digits}f}".replace(".", ",") + unit
 
+def humidity_display(value):
+    if value is None or not 0 <= value <= 100:
+        return "—"
+    level = int((value + 12.5) // 25)
+    outline = "M8 1.5 C6 4.5 2.5 8 2.5 11 A5.5 5.5 0 0 0 13.5 11 C13.5 8 10 4.5 8 1.5 Z"
+    fill_top = (16, 13, 9.5, 6, 0)[level]
+    height = 18 - fill_top
+    fill = (f'<svg y="{fill_top}" width="16" height="{height}" viewBox="0 {fill_top} 16 {height}" overflow="hidden">'
+            f'<path d="{outline}" fill="currentColor"/></svg>') if level else ""
+    return ('<span class="humidity-value">'
+            '<svg class="humidity-drop" width="13" height="15" viewBox="0 0 16 18" aria-hidden="true">'
+            f'{fill}<path d="{outline}" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+            f'</svg> {fmt(value, "%")}</span>')
+
 def moon_phase_svg(illum, waxing):
     if illum is None:
         return ''
@@ -341,10 +355,10 @@ def build_html():
     daily = w.get("daily", {})
 
     readings, battery_reading = device_readings(now)
-    outdoor, _ = readings.get("outdoor", (None, None))
+    outdoor, outdoor_humidity = readings.get("outdoor", (None, None))
     t_now = outdoor if outdoor is not None else curr.get("temperature_2m")
     feels = curr.get("apparent_temperature")
-    hum = curr.get("relative_humidity_2m")
+    hum = outdoor_humidity if outdoor_humidity is not None else curr.get("relative_humidity_2m")
     wind = curr.get("wind_speed_10m")
     direction = curr.get("wind_direction_10m")
     wind_dir = ("N","NE","E","SE","S","SW","W","NW")[int((direction % 360 + 22.5)//45)%8] if direction is not None else ""
@@ -468,7 +482,7 @@ def build_html():
         if key not in readings:
             return default
         temp, humidity = readings[key]
-        return fmt(temp, "°C", 1), fmt(humidity, "%")
+        return fmt(temp, "°C", 1), humidity_display(humidity)
 
     s_t, s_h = room("living", DEFAULT_SALON)
     sy_t, sy_h = room("bedroom", DEFAULT_SYPIALNIA)
@@ -506,7 +520,7 @@ def build_html():
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
           <div class="prec-detail">5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
-          <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{fmt(hum,"%")}</b></div>
+          <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
           <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
           <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{allergy_html}
         </div>
