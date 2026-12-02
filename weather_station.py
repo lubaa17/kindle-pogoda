@@ -292,6 +292,15 @@ def zodiac_art(name):
     return f'<img class="zart" src="data:image/png;base64,{data}" alt="">' if data else ""
 
 def ui_icon(name):
+    readings = {
+        "dew": '<path d="M12 2C8 8 5 11 5 15a7 7 0 0 0 14 0c0-4-3-7-7-13Z"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/>',
+        "eye": '<path d="M2 12Q12 1 22 12Q12 23 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+        "cloud": '<path d="M6 17a4 4 0 1 1 1-8 5 5 0 0 1 9-2 4 4 0 1 1 2 10Z"/>',
+        "uv": '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+    }
+    if name in readings:
+        return ('<svg class="metric-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+                f' stroke-width="1.7" stroke-linecap="round" aria-hidden="true">{readings[name]}</svg>')
     if name in ("moon_rise", "moon_set"):
         direction = "M8 21l4-4 4 4m-4-4v6" if name == "moon_rise" else "M8 19l4 4 4-4m-4-2v6"
         return ('<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"'
@@ -343,6 +352,21 @@ def render_warnings(warnings, now):
     strip = ('<div class="weather-notices" aria-label="Ostrzeżenia IMGW-PIB">'
              f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}{more}</div>')
     return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
+
+def weekly_conditions(codes):
+    codes = list(codes)[:7]
+    if len(codes) != 7 or any(wmo_info(code)[0] == "Brak danych" for code in codes):
+        return ""
+    frozen = set(SNOW_CODES) | set(HAIL_CODES) | {56, 57, 66, 67, 68, 77}
+    snow = sum(code in frozen for code in codes)
+    rain = sum(code not in frozen and (code in RAIN_CODES or code == 95) for code in codes)
+    dry = len(codes) - rain - snow
+    counts = (("dry", "Bez opadów", dry), ("rain", "Deszcz", rain), ("snow", "Śnieg/lód", snow))
+    legend = "".join(f'<span><i class="ring-{kind}"></i><b>{count}</b> {label}</span>'
+                     for kind, label, count in counts)
+    return (f'<aside class="week-ring" aria-label="Przegląd prognozy na 7 dni"'
+            f' style="--dry-end:{dry / 7 * 100:.2f}%;--rain-end:{(dry + rain) / 7 * 100:.2f}%">'
+            f'<div><strong>7 dni</strong>{legend}</div></aside>')
 
 def humidity_display(value):
     if value is None or not 0 <= value <= 100:
@@ -421,10 +445,11 @@ def build_html():
         visibility_label = fmt(visibility / 1000, " km", 1)
     weather_details = ""
     if any(value is not None for value in (visibility, cloud_cover, uv)):
-        weather_details = (f'<div class="weather-extra"><span>Widoczność: <b>{visibility_label}</b></span>'
-                           f'<span>Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
-                           f'<span>UV: <b>{fmt(uv, digits=1)}</b></span></div>')
-    dew_label = f'<span class="dew-label">&bull; Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
+        weather_details = (f'<div class="weather-extra"><span>{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>'
+                           f'<span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
+                           f'<span>{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span></div>')
+    dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
+    week_ring = weekly_conditions(daily.get("weather_code") or ())
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -489,8 +514,8 @@ def build_html():
                  f'<strong>{pct}% ({fmt(v, digits=1)})</strong></span>'
                  for name, pct, v in pollen]
         allergy_html = ('<div class="pollen-row">' + ui_icon("pollen")
-                        + '<div><b>Pyłki (% szac., ziaren/m³):</b> '
-                        + ' · '.join(items) + '</div></div>')
+                        + '<div><b>Pyłki (%, ziar/m³):</b> '
+                        + '\u2009·\u2009'.join(items) + '</div></div>')
     astro_cls = "astro-txt centered" if not astro_evs else "astro-txt"
     astro_count = len(astro_evs)
     astro_sub = render_events(astro_evs, now)
@@ -519,7 +544,8 @@ def build_html():
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
         if times:
-            mzk_parts.append(f'<div class="mzk-stop"><div class="mzk-heading">{ui_icon(icon)} '
+            sparse = " mzk-sparse" if len(times) <= 2 and not missing else ""
+            mzk_parts.append(f'<div class="mzk-stop{sparse}"><div class="mzk-heading">{ui_icon(icon)} '
                              f'<b>{label}</b></div>{" ".join(times)}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
@@ -565,9 +591,9 @@ def build_html():
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
-        <div class="det">
+        <div class="det">{week_ring}
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
-          <div class="prec-detail">5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
+          <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
           <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
@@ -676,10 +702,32 @@ def build_html():
         fit();
         fitTemperature();
         fitDailyTemperatures();
+        const pollen = document.querySelector('.pollen-row');
+        if (pollen && pollen.lastElementChild.getBoundingClientRect().height <= 28) {{
+          pollen.classList.add('pollen-compact');
+        }}
+        const ring = document.querySelector('.week-ring');
+        if (ring) {{
+          const box = ring.getBoundingClientRect();
+          const range = document.createRange();
+          const rows = [...document.querySelectorAll('.det > div, .weather-notices')];
+          const overlaps = rows.some(row => {{
+            range.selectNodeContents(row);
+            return [...range.getClientRects()].some(r =>
+              r.width && r.top < box.bottom && r.bottom > box.top && r.right > box.left - 4);
+          }});
+          ring.classList.toggle('ring-visible', !overlaps);
+        }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');
         for (const column of groups) {{
+          if (column.classList.contains('mzk-sparse') &&
+              (column.scrollHeight > column.clientHeight ||
+               column.querySelector('.mzk-heading b').scrollWidth > column.querySelector('.mzk-heading b').clientWidth ||
+               [...column.querySelectorAll('.mzk-direction')].some(item => item.scrollWidth > item.clientWidth))) {{
+            column.classList.remove('mzk-sparse');
+          }}
           const limit = column.clientHeight;
           if (column.scrollHeight <= limit) continue;
           const directions = [...column.querySelectorAll('.mzk-direction')];

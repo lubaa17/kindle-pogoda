@@ -72,7 +72,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .main { min-height: 0; }
 .curr-row { height: 125px; flex-shrink: 0; }
 .det { line-height: 1.38; font-size: 12px; }
-.prec-detail { padding-left: 21px; }
+.prec-detail { padding-left: 0; }
 .air-note { font-size: inherit; }
 .sun-bar { flex-shrink: 0; margin: 5px 0; }
 .days { min-height: 0; }
@@ -148,7 +148,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .hero-icon { flex:0 1 172px; min-width:0; height:120px; align-self:flex-end; margin-left:auto; }
 .hero-icon svg { display:block; width:100%; height:100%; }
 
-.pollen-row { display:flex; align-items:flex-start; gap:3px; margin-top:5px; font-size:11px; line-height:1.28; }
+.pollen-row { display:flex; align-items:flex-start; gap:3px; margin-top:1px; font-size:10.5px; line-height:1.27; }
 .pollen-item { white-space: nowrap; }
 .pollen-row > svg { flex:0 0 17px; }
 .pollen-row > div { min-width:0; }
@@ -163,7 +163,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .moon-bar .sitem b { font-size:13px; line-height:15px; }
 .moon-bar .moon-duration > svg { width:21px; height:21px; flex:none; }
 .right-col:has(.moon-section) .room-icon { width:48px; height:48px; }
-.weather-extra { padding-left:21px; display:flex; flex-wrap:wrap; column-gap:11px; }
+.weather-extra { display:flex; flex-wrap:wrap; column-gap:9px; }
 .weather-extra > span { white-space:nowrap; }
 .left-col:has(.weather-extra) .curr-row { height:121px; }
 .det > div:not(.pollen-row) { line-height:17px; }
@@ -188,3 +188,19 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .mzk-trip .badge { line-height: 9px; }
 .mzk-trip > :not(.mzk-direction) { flex: none; }
 .mzk-direction { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.det { position:relative; }
+.metric-icon { width:17px; height:15px; vertical-align:-3px; }
+.left-col:has(.pollen-compact) .desc-big { padding-top:7px; }
+.week-ring { position:absolute; top:-11px; right:3px; width:102px; height:102px; padding:7px; border-radius:50%; visibility:hidden; background:conic-gradient(#ddd var(--dry-end), #888 var(--dry-end) var(--rain-end), #222 var(--rain-end)); }
+.week-ring.ring-visible { visibility:visible; }
+.week-ring > div { height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; background:#fff; border-radius:50%; font-size:9px; line-height:12px; white-space:nowrap; }
+.week-ring strong { font-size:10px; margin-bottom:2px; }
+.week-ring i { display:inline-block; width:6px; height:6px; border-radius:50%; }
+.ring-dry { background:#ddd; }
+.ring-rain { background:#888; }
+.ring-snow { background:#222; }
+.mzk-sparse { display:flex; flex-wrap:wrap; justify-content:center; align-content:center; gap:2px 6px; font-size:12px; line-height:13px; }
+.mzk-sparse .mzk-heading { flex-basis:100%; justify-content:center; }
+.mzk-sparse .mzk-heading b { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.mzk-sparse .mzk-trip { height:14px; }

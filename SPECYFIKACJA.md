@@ -349,3 +349,9 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 ### Filtr obserwacji ISS
 
 Komunikat pojawia się maksymalnie 60 minut przed początkiem dogodnego okna. Przelot musi mieć co najmniej 120 sekund ciągłej widoczności geometrycznej na wysokości co najmniej 25° i osiągnąć przynajmniej 40°. ISS pozostaje oświetlona przez Słońce, a lokalnie Słońce jest co najmniej 6° pod horyzontem. Dla trwającego przelotu musi pozostać co najmniej minuta obserwacji. Dopisek o chmurach wykorzystuje prognozę dla punktu maksymalnej wysokości.
+
+### Przegląd pogody i czytelność ekranu 800 × 600
+
+- Pierścień przy danych pogodowych podsumowuje te same siedem dni co prognoza dzienna. Dzienny kod WMO przypisuje dzień do grupy bez opadów, z deszczem (w tym burze bez gradu) albo ze śniegiem/lodem (w tym opady mieszane, marznące i grad). Liczby w legendzie wewnątrz pierścienia oznaczają dni. Pierścień znika przy niepełnej prognozie lub kolizji z odczytami i ostrzeżeniami.
+- Odczyty mają równą interlinię. Punkt rosy oznacza kropla z kropką, widoczność oko, zachmurzenie chmurka, UV promienie, a sumę i maksymalne prawdopodobieństwo opadów w ciągu 5 godzin oznacza zegar. Przy pyłkach jednostka to `ziar/m³`; procent jest względnym wskaźnikiem natężenia. Podgląd pełnego obciążenia mieści sześć gatunków w dwóch wierszach.
+- Pastylka MZK z jednym lub dwoma odjazdami centruje tytuł i powiększa odjazdy, jeśli mieszczą się pełne etykiety. Przy większej liczbie kursów lub ciasnym układzie pozostaje standardowa wielkość tekstu.
