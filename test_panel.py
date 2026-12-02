@@ -127,7 +127,11 @@ if "--precipitation-preview" in sys.argv:
  script = soup.find("script").string
  codes = [None, 0, 1, 2, 3, 45, 48, *s.RAIN_CODES, *s.SNOW_CODES, 68, 95, *s.HAIL_CODES]
  temperatures = [-100, -99, -12, -1, 0, 9, 40, 99, 100, None]
- combinations = [[s.fmt(value, "°C"),s.weather_svg(code,value,192)] for value in temperatures for code in codes]
+ battery_icon = str(soup.select_one(".hero-icon > .sensor-battery"))
+ weather_warning = str(soup.select_one(".hero-warning"))
+ combinations = [[s.fmt(value, "°C"), s.weather_svg(code, value, 192), extras]
+                 for value in temperatures for code in codes
+                 for extras in ("", battery_icon, battery_icon + weather_warning)]
  geometry_js = r"""
  const row = document.querySelector('.curr-row');
  const program = () => {PRODUCTION_SCRIPT};
@@ -137,10 +141,10 @@ if "--precipitation-preview" in sys.argv:
  document.fonts.ready.then(() => {
    const failures = [];
    const cases = CASES;
-   for (const [temperature, icon] of cases) {
+   for (const [temperature, icon, extras] of cases) {
      row.querySelector('.temp-big').textContent = temperature;
      row.querySelector('.temp-big').style.fontSize = '';
-     row.querySelector('.hero-icon').innerHTML = icon;
+     row.querySelector('.hero-icon').innerHTML = icon + extras;
      program();
      const text = document.createRange();
      text.selectNodeContents(row.querySelector('.temp-big'));
@@ -148,6 +152,14 @@ if "--precipitation-preview" in sys.argv:
      const box = row.querySelector('.hero-icon').getBoundingClientRect();
      if (box.left - glyphs.right < 7 || box.width < 114 || box.right > row.getBoundingClientRect().right)
        failures.push([temperature, box.left - glyphs.right, box.width]);
+     const battery = row.querySelector('.sensor-battery')?.getBoundingClientRect();
+     const warning = row.querySelector('.hero-warning')?.getBoundingClientRect();
+     const artwork = row.querySelector('.hero-icon > svg:first-child').getBoundingClientRect();
+     if (battery && (battery.right > box.right || battery.left < artwork.right ||
+                     battery.bottom > artwork.top ||
+                     (warning && (battery.bottom > warning.top ||
+                      Math.abs((battery.left + battery.right - warning.left - warning.right) / 2) > 1))))
+       failures.push({temperature, battery, warning, artwork});
    }
    const bar = document.querySelector('.top-l');
    const update = bar.querySelectorAll('.top-info')[1];
@@ -185,7 +197,7 @@ if "--precipitation-preview" in sys.argv:
      const gap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight) - rooms.bottom;
      const clipped = [...document.querySelectorAll('.rcell')].some(cell => {
        const tile = cell.getBoundingClientRect();
-       return [...cell.children].some(child => {
+       return [...cell.children, ...cell.querySelectorAll('.sensor-battery')].some(child => {
          const content = child.getBoundingClientRect();
          return content.bottom > Math.min(rooms.bottom, tile.bottom) + 1
            || content.left < tile.left - 1 || content.right > tile.right + 1;
@@ -232,12 +244,19 @@ if "--precipitation-preview" in sys.argv:
    const headerFits = header.scrollWidth <= header.clientWidth
      && header.textContent.includes('Dzień Ojca') && document.querySelector('.bat-txt').textContent.includes('%');
    const withStops = measure();
+   const roomBatteries = [...document.querySelectorAll('.room-illustration > .sensor-battery')];
+   const roomBatteriesFit = roomBatteries.length === 3 && roomBatteries.every(icon => {
+     const battery = icon.getBoundingClientRect();
+     const room = icon.previousElementSibling.getBoundingClientRect();
+     return battery.height > battery.width && battery.left > room.right
+       && battery.top >= room.top && battery.bottom <= room.bottom;
+   });
    document.querySelector('.mzk').remove();
    document.querySelector('.rooms').style.height = '290px';
    const result = document.createElement('pre');
    result.id = 'room-layout-result';
    result.textContent = JSON.stringify({
-     withStops, noStops: measure(), temperaturesFit, badgesClean, badgesOverlap, hasTwoRows, headerFits
+     withStops, noStops: measure(), temperaturesFit, badgesClean, badgesOverlap, hasTwoRows, headerFits, roomBatteriesFit
    });
    document.body.append(result);
  });
@@ -255,6 +274,7 @@ if "--precipitation-preview" in sys.argv:
   assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and state["moonGap"] >= 5 and state["detailsFit"] and state["warningsFit"] and not state["clipped"], layout
  assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
  assert layout["hasTwoRows"] and layout["headerFits"], layout
+ assert layout["roomBatteriesFit"], layout
  assert len(soup.select(".astro-clock strong")) == 8
  assert soup.select_one(".zretro strong").get_text() == "Retrogradacja"
  assert soup.select_one(".zretro span").get_text() == "Merkury, Wenus, Mars"
