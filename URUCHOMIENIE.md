@@ -58,3 +58,11 @@ Po jednorazowej konfiguracji laptop może być wyłączony. Tuya odświeża sesj
 w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
 Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 `TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
+
+### Ostrzeżenia meteorologiczne IMGW
+
+Panel pobiera publiczny kanał ostrzeżeń meteorologicznych i wybiera komunikaty
+dla miasta Grudziądza (TERYT 0462). Pokazuje ostrzeżenia trwające lub
+zaczynające się w ciągu 12 godzin. Źródłem danych jest IMGW-PIB, a nazwy,
+godziny i stopnie są przetwarzane na potrzeby ekranu Kindle.
+[Dokumentacja danych IMGW](https://danepubliczne.imgw.pl/apiinfo)

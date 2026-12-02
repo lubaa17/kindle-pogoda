@@ -1,6 +1,7 @@
 import weather_station as s, data_providers as d, datetime, os, json, html, sys
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from imgw_warnings import Warning
 class Fixed(datetime.datetime):
  date_parts = (2026, 9, 26)
  @classmethod
@@ -31,7 +32,12 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  s.get_aurora_and_events=lambda n,hourly=None:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
  s.departure_board=lambda n: (([( (n,"2","Tarpno"))] if load else [], [(n,"12","Poniatowskiego")] if load else [], []), [False]*3, False)
  s.device_readings = base_device_readings
+ s.fetch_warnings = lambda n: []
  if full_board:
+  s.fetch_warnings = lambda n: [
+    Warning("Burze", 2, n - datetime.timedelta(hours=1), n + datetime.timedelta(hours=3)),
+    Warning("Silny wiatr", 1, n + datetime.timedelta(hours=1), n + datetime.timedelta(hours=6)),
+  ]
   s.device_readings = lambda n: ({"outdoor": (temp, 99), "living": (27.2, 66),
                                 "bedroom": (25.2, 48), "child": (15, 27)}, 8)
   def departures(n):
@@ -187,10 +193,18 @@ if "--precipitation-preview" in sys.argv:
      const extra = rect('.weather-extra');
      const detailsFit = [...document.querySelectorAll('.weather-extra > span')]
        .every(item => item.getBoundingClientRect().right <= extra.right);
+     const strip = rect('.weather-notices');
+     const hero = rect('.hero-icon');
+     const warning = rect('.hero-warning');
+     const warningsFit = warning.top >= hero.top && warning.bottom <= hero.bottom
+       && rect('.curr-row').bottom <= rect('.desc-big').top
+       && rect('.desc-big').bottom <= strip.top && strip.bottom <= rect('.det').top
+       && [...document.querySelectorAll('.weather-notices > *')]
+          .every(item => item.getBoundingClientRect().right <= strip.right + 1);
      return {gap, forecastGap, roomHeight: rooms.height, clipped,
              astroGap: rooms.top - rect('.astro').bottom,
              moonGap: rooms.top - rect('.moon-bar').bottom,
-             detailsFit,
+             detailsFit, warningsFit,
              clockGap: rooms.top - clockBottom};
    };
    const temps = [...document.querySelectorAll('.dtemp')];
@@ -231,7 +245,7 @@ if "--precipitation-preview" in sys.argv:
  assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
  layout = json.loads(layout_evidence.get_text())
  for state in (layout["withStops"], layout["noStops"]):
-  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and state["moonGap"] >= 5 and state["detailsFit"] and not state["clipped"], layout
+  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and state["moonGap"] >= 5 and state["detailsFit"] and state["warningsFit"] and not state["clipped"], layout
  assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
  assert layout["hasTwoRows"] and layout["headerFits"], layout
  assert len(soup.select(".astro-clock strong")) == 8

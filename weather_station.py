@@ -11,7 +11,9 @@ from tempfile import TemporaryDirectory
 import datetime
 from calendar_pl import names_for, occasions
 from device_readings import device_readings
+from imgw_warnings import fetch_warnings
 from transit import departure_board
+from warning_icons import warning_icon
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
 from data_providers import (
@@ -324,6 +326,24 @@ def fmt(v, unit="", digits=0):
     if value == 0: value = 0
     return f"{value:.{digits}f}".replace(".", ",") + unit
 
+def render_warnings(warnings, now):
+    if not warnings:
+        return "", ""
+    notices = []
+    for warning in warnings[:2]:
+        active = warning.start <= now
+        moment = (warning.end if active else warning.start).astimezone(now.tzinfo)
+        deadline = moment.strftime("%H:%M" if moment.date() == now.date() else "%d.%m %H:%M")
+        name = html_lib.escape(warning.name)
+        notices.append(f'<span class="weather-notice degree-{warning.degree}" title="{name}">'
+                       f'{warning_icon(warning.name)}<span class="notice-name">{name}</span>'
+                       f'<b class="notice-degree">{warning.degree}</b>'
+                       f'<span>{"do" if active else "od"} <strong>{deadline}</strong></span></span>')
+    more = f'<b class="notice-more">+{len(warnings)-2}</b>' if len(warnings) > 2 else ""
+    strip = ('<div class="weather-notices" aria-label="Ostrzeżenia IMGW-PIB">'
+             f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}{more}</div>')
+    return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
+
 def humidity_display(value):
     if value is None or not 0 <= value <= 100:
         return "—"
@@ -383,6 +403,7 @@ def build_html():
     bio_ico = "" if bio_txt == "Brak danych" else ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
     illum, waxing, m_phase, z_title, retro_l, m_sign = get_astro_and_zodiac(now)
     astro_evs = get_aurora_and_events(now, hourly)
+    warning_strip, hero_warning = render_warnings(fetch_warnings(now), now)
     moon_rise, moon_set, moon_duration = moon_times(now)
     moon_duration_label = "—"
     if moon_duration is not None:
@@ -399,11 +420,11 @@ def build_html():
     else:
         visibility_label = fmt(visibility / 1000, " km", 1)
     weather_details = ""
-    if any(value is not None for value in (visibility, cloud_cover, uv, dew)):
+    if any(value is not None for value in (visibility, cloud_cover, uv)):
         weather_details = (f'<div class="weather-extra"><span>Widoczność: <b>{visibility_label}</b></span>'
                            f'<span>Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
-                           f'<span>UV: <b>{fmt(uv, digits=1)}</b></span>'
-                           f'<span>Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span></div>')
+                           f'<span>UV: <b>{fmt(uv, digits=1)}</b></span></div>')
+    dew_label = f'<span class="dew-label">&bull; Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -541,15 +562,16 @@ def build_html():
     </div>
     <div class="main">
       <div class="left-col">
-        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}</div></div>
+        <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
+        {warning_strip}
         <div class="det">
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
           <div class="prec-detail">5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
           <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
-          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{weather_details}{allergy_html}
+          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.) {dew_label}</div>{weather_details}{allergy_html}
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>

@@ -14,6 +14,27 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_imgw_warnings_city_scope_and_local_hours(self):
+        from imgw_warnings import select_warnings
+        from weather_station import render_warnings
+
+        now = dt.datetime(2026, 12, 2, 22, tzinfo=TZ)
+        alert = {"nazwa_zdarzenia": "Opady marznące", "stopien": "1", "teryt": ["0462"],
+                 "obowiazuje_od": "2026-12-03 01:00:00", "obowiazuje_do": "2026-12-03 12:00:00"}
+        active = dict(alert, nazwa_zdarzenia="Burze", stopien="2",
+                      obowiazuje_od="2026-12-02 21:00:00")
+        distant = dict(alert, obowiazuje_od="2026-12-03 11:00:00")
+        expired = dict(alert, obowiazuje_do="2026-12-02 22:00:00",
+                       obowiazuje_od="2026-12-02 20:00:00")
+        warnings = select_warnings([alert, alert, active, distant, expired,
+                                    dict(alert, teryt=["0406"]), {}], now)
+        self.assertEqual([w.name for w in warnings], ["Burze", "Opady marznące"])
+        strip, hero = render_warnings(warnings, now)
+        self.assertIn("od <strong>03.12 01:00</strong>", strip)
+        self.assertIn("do <strong>03.12 12:00</strong>", strip)
+        self.assertIn('aria-label="Burze"', hero)
+        self.assertEqual(render_warnings([], now), ("", ""))
+
     def test_calendar(self):
         start = dt.date(2024, 1, 1)
         for i in range(366):
