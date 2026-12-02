@@ -201,6 +201,9 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .ring-dry { background:#c4c4c4; }
 .ring-rain { background:#777; }
 .ring-snow { background:#222; }
+.desc-big .sensor-battery { margin-left:8px; vertical-align:1px; }
+.rcell:has(.sensor-battery) { position:relative; }
+.rcell .sensor-battery { position:absolute; top:7px; right:8px; }
 .mzk-sparse { display:flex; flex-wrap:wrap; justify-content:center; align-content:center; gap:2px 6px; font-size:12px; line-height:13px; }
 .mzk-sparse .mzk-heading { flex-basis:100%; justify-content:center; }
 .mzk-sparse .mzk-heading b { min-width:0; overflow:hidden; text-overflow:ellipsis; }

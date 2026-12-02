@@ -60,6 +60,7 @@ def device_readings(now):
             logging.warning("Odczyty Tuya niedostępne")
 
     readings = {}
+    sensor_batteries = {}
     for name in ("outdoor", "living", "bedroom", "child"):
         row = data.get(name)
         if isinstance(row, dict):
@@ -70,6 +71,11 @@ def device_readings(now):
                         if _fresh(row, now, maximum_age, "humidity_at") else None)
             if temperature is not None or humidity is not None:
                 readings[name] = (temperature, humidity)
+            if _fresh(row, now, timedelta(hours=12), "battery_at"):
+                percent = _bounded(row.get("battery_pct"), 0, 100)
+                state = row.get("battery_state")
+                if percent is not None or state in ("low", "middle", "high"):
+                    sensor_batteries[name] = (percent, state)
     row = data.get("kindle")
     battery = None
     if isinstance(row, dict) and _fresh(row, now, timedelta(hours=12)):
@@ -80,4 +86,4 @@ def device_readings(now):
             battery = _bounded(int(os.getenv("KINDLE_BAT", "")), 0, 100)
         except ValueError:
             pass
-    return readings, battery
+    return readings, battery, sensor_batteries

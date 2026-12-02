@@ -13,7 +13,6 @@ from tempfile import TemporaryDirectory
 import webbrowser
 
 import requests
-from tuya_sharing import LoginControl, Manager
 
 
 CLIENT_ID = "HA_3y9q4ak7g4ephrvke"  # Public Tuya integration identifier used by Home Assistant.
@@ -69,6 +68,7 @@ class TokenCapture:
 
 def pairing():
     import qrcode
+    from tuya_sharing import LoginControl
 
     user_code = getpass("Kod użytkownika Smart Life: ").strip()
     if not user_code:
@@ -99,12 +99,26 @@ def measured_value(device, code, units):
         return None
     try:
         details = json.loads(spec.values)
-        unit, scale = details["unit"], details["scale"]
+        unit, scale = details.get("unit", ""), details["scale"]
         if unit in units and type(scale) is int and 0 <= scale <= 6:
             return value / 10**scale
     except (TypeError, ValueError, KeyError):
         pass
     return None
+
+
+def battery_status(device):
+    for code in ("battery_percentage", "va_battery", "battery_value"):
+        units = ("%", "") if code == "battery_percentage" else ("%",)
+        percent = measured_value(device, code, units)
+        if code == "battery_percentage" and not device.status_range.get(code):
+            percent = device.status.get(code)
+        if type(percent) in (int, float) and 0 <= percent <= 100:
+            return {"battery_pct": percent}
+    state = device.status.get("battery_state")
+    if isinstance(state, str) and state.casefold() in ("low", "middle", "high"):
+        return {"battery_state": state.casefold()}
+    return {}
 
 
 def readings(devices):
@@ -125,7 +139,7 @@ def readings(devices):
             reported = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
         except (ValueError, OverflowError, OSError):
             continue
-        row = {"measured_at": reported}
+        row = {"measured_at": reported, **battery_status(device)}
         temp = measured_value(device, "va_temperature", ("℃", "°C"))
         humidity = measured_value(device, "va_humidity", ("%",))
         if temp is not None:
@@ -138,6 +152,8 @@ def readings(devices):
 
 
 def collect(storage, state):
+    from tuya_sharing import Manager
+
     capture = TokenCapture()
     manager = Manager(CLIENT_ID, state["user_code"], state["terminal_id"],
                       state["endpoint"], state["token"], listener=capture)
@@ -173,6 +189,10 @@ def main():
         data = collect(storage, state)
         args.output.write_text(json.dumps(data), encoding="utf-8")
         print(f"Tuya: dostępne wartości z {len(data)}/4 czujników.")
+        for name, role in SENSORS.items():
+            row = data.get(role, {})
+            mode = "procent" if "battery_pct" in row else "stan" if "battery_state" in row else "brak danych"
+            print(f"Tuya: format baterii — {name}: {mode}.")
 
 
 if __name__ == "__main__":

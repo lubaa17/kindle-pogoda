@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -74,21 +75,58 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(end.minute, 25)
 
     def test_device_validation(self):
+        from weather_station import sensor_battery_icon
+
         now = dt.datetime(2026, 11, 29, 17, tzinfo=TZ)
         current = now.isoformat()
         old = (now - dt.timedelta(hours=3)).isoformat()
+        expired = (now - dt.timedelta(hours=13)).isoformat()
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp, "devices.json")
             src.write_text(json.dumps({
-                "outdoor": {"measured_at": current, "temperature_c": 0},
-                "living": {"measured_at": old, "temperature_c": 23},
-                "bedroom": {"measured_at": current, "temperature_c": 23, "humidity_pct": 101},
+                "outdoor": {"measured_at": current, "temperature_c": 0, "battery_pct": 10},
+                "living": {"measured_at": old, "temperature_c": 23, "battery_state": "low"},
+                "bedroom": {"measured_at": current, "temperature_c": 23, "humidity_pct": 101,
+                            "battery_pct": 3, "battery_at": expired},
+                "child": {"measured_at": current, "battery_pct": 0},
                 "kindle": {"measured_at": current, "battery_pct": 0},
             }))
             with patch.dict("os.environ", {"DEVICE_READINGS_FILE": str(src)}, clear=True):
-                sensors, battery = device_readings(now)
+                sensors, battery, sensor_batteries = device_readings(now)
         self.assertEqual(sensors, {"outdoor": (0, None), "bedroom": (23, None)})
         self.assertEqual(battery, 0)
+        self.assertEqual(sensor_batteries, {"outdoor": (10, None), "living": (None, "low"),
+                                            "child": (0, None)})
+        self.assertIn("Słaba bateria (10%)", sensor_battery_icon("Balkon", sensor_batteries["outdoor"]))
+        self.assertIn("Słaba bateria", sensor_battery_icon("Salon", (None, "low")))
+        self.assertIn("Wymień baterię (3%)", sensor_battery_icon("Salon", (3, None)))
+        self.assertIn("Wymień baterię (0%)", sensor_battery_icon("Pokój dziecka", sensor_batteries["child"]))
+        self.assertEqual(sensor_battery_icon("Salon", (11, "low")), "")
+        self.assertEqual(sensor_battery_icon("Salon", (None, "middle")), "")
+
+    def test_tuya_battery_percent_or_device_state(self):
+        from tuya_readings import readings
+
+        stamp = dt.datetime(2026, 12, 3, 0, tzinfo=TZ).timestamp()
+        percent_spec = SimpleNamespace(values='{"unit": "%", "scale": 1}')
+        voltage_spec = SimpleNamespace(values='{"unit": "mV", "scale": 0}')
+        devices = [
+            SimpleNamespace(name="Balkon", online=True, update_time=stamp,
+                            status={"battery_percentage": 0}, status_range={}),
+            SimpleNamespace(name="Salon", online=True, update_time=stamp,
+                            status={"va_battery": 95}, status_range={"va_battery": percent_spec}),
+            SimpleNamespace(name="Sypialnia", online=True, update_time=stamp,
+                            status={"battery_value": 3, "battery_state": "LOW"},
+                            status_range={"battery_value": voltage_spec}),
+            SimpleNamespace(name="Sypialnia dziecka", online=False, update_time=stamp,
+                            status={"battery_state": "low"}, status_range={}),
+        ]
+        result = readings(devices)
+        self.assertEqual(result["outdoor"]["battery_pct"], 0)
+        self.assertEqual(result["living"]["battery_pct"], 9.5)
+        self.assertNotIn("battery_pct", result["bedroom"])
+        self.assertEqual(result["bedroom"]["battery_state"], "low")
+        self.assertNotIn("child", result)
 
     def test_local_eclipse(self):
         import ephem

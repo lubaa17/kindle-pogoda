@@ -389,6 +389,22 @@ def humidity_display(value):
             f'{fill}<path d="{outline}" fill="none" stroke="currentColor" stroke-width="1.5"/>'
             f'</svg> {fmt(value, "%")}</span>')
 
+def sensor_battery_icon(sensor, reading):
+    percent, state = reading
+    if (percent is not None and percent > 10) or (percent is None and state != "low"):
+        return ""
+    critical = percent is not None and percent <= 3
+    label = "Wymień baterię" if critical else "Słaba bateria"
+    if percent is not None:
+        label += f" ({percent:g}%)"
+    mark = ('<path d="M5 11 15 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
+            if critical else '<rect x="4" y="5" width="3" height="4" rx=".5" fill="currentColor"/>')
+    return ('<svg class="sensor-battery" width="23" height="14" viewBox="0 0 23 14"'
+            f' role="img" aria-label="{sensor} — {label}"><title>{sensor} — {label}</title>'
+            '<rect x="1" y="2" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+            f'<path d="M20 5h2v4h-2Z" fill="currentColor"/>{mark}</svg>')
+
+
 def moon_phase_svg(illum, waxing):
     if illum is None:
         return ''
@@ -411,7 +427,12 @@ def build_html():
     hourly = w.get("hourly", {})
     daily = w.get("daily", {})
 
-    readings, battery_reading = device_readings(now)
+    readings, battery_reading, sensor_batteries = device_readings(now)
+    battery_icons = {
+        key: sensor_battery_icon(label, sensor_batteries.get(key, (None, None)))
+        for key, label in (("outdoor", "Balkon"), ("living", "Salon"),
+                           ("bedroom", "Sypialnia"), ("child", "Pokój dziecka"))
+    }
     outdoor, outdoor_humidity = readings.get("outdoor", (None, None))
     t_now = outdoor if outdoor is not None else curr.get("temperature_2m")
     feels = curr.get("apparent_temperature")
@@ -596,7 +617,7 @@ def build_html():
     <div class="main">
       <div class="left-col">
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}{hero_warning}</div></div>
-        <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
+        <div class="desc-big">{desc_pl}{battery_icons["outdoor"]}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
         <div class="det">{overview_ring}
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
@@ -624,9 +645,9 @@ def build_html():
           </div>
         </div>
         <div class="rooms"{rooms_size}>
-          <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
-          <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
-          <div class="rcell">{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
+          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
+          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
+          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
           <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>

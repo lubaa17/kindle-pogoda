@@ -30,8 +30,16 @@ Odczyt baterii wymaga dostępnej encji albo mechanizmu odczytu na Kindle. Gotowy
 
 Czujniki pozostają na koncie Smart Life. Kolektor dopasowuje nazwy urządzeń:
 `Balkon`, `Salon`, `Sypialnia`, `Sypialnia dziecka`. Korzysta wyłącznie
-z pomiarów temperatury i wilgotności oraz czasu aktualizacji statusu urządzenia.
-Status nie daje osobnych znaczników czasu dla każdego pomiaru.
+z pomiarów temperatury i wilgotności, statusu baterii i czasu aktualizacji
+statusu urządzenia. Status nie daje osobnych znaczników czasu dla każdego odczytu.
+
+Jeśli czujnik zgłasza procent baterii, panel pokazuje lekko wypełnioną ikonę
+przy poziomie od ponad 3% do 10%, a od 0% do 3% włącznie pokazuje baterię
+przekreśloną. Gdy czujnik zwraca jedynie stan `low`, panel pokazuje słabą
+baterię bez progu procentowego. Opcjonalne pola w danych wejściowych to
+`battery_pct` lub `battery_state` oraz `battery_at`. Dane o baterii czujnika
+starsze niż 12 godzin są pomijane. Krok Actions „Odczyty Tuya” zapisuje
+format dostępny dla każdego czujnika bez wartości odczytów baterii.
 
 1. Załóż osobne **prywatne** repozytorium i zaznacz dodanie pliku README.
 2. Utwórz token GitHub typu *fine-grained* dla tego jednego repozytorium.
