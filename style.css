@@ -192,13 +192,13 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .det { position:relative; }
 .metric-icon { width:17px; height:15px; vertical-align:-3px; }
 .left-col:has(.pollen-compact) .desc-big { padding-top:7px; }
-.week-ring { position:absolute; top:-11px; right:3px; width:102px; height:102px; padding:7px; border-radius:50%; visibility:hidden; background:conic-gradient(#ddd var(--dry-end), #888 var(--dry-end) var(--rain-end), #222 var(--rain-end)); }
+.week-ring { position:absolute; top:-14px; right:0; width:108px; height:108px; padding:10px; border-radius:50%; visibility:hidden; background:conic-gradient(#c4c4c4 var(--dry-end), #777 var(--dry-end) var(--rain-end), #222 var(--rain-end)); }
 .week-ring.ring-visible { visibility:visible; }
 .week-ring > div { height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; background:#fff; border-radius:50%; font-size:9px; line-height:12px; white-space:nowrap; }
 .week-ring strong { font-size:10px; margin-bottom:2px; }
 .week-ring i { display:inline-block; width:6px; height:6px; border-radius:50%; }
-.ring-dry { background:#ddd; }
-.ring-rain { background:#888; }
+.ring-dry { background:#c4c4c4; }
+.ring-rain { background:#777; }
 .ring-snow { background:#222; }
 .mzk-sparse { display:flex; flex-wrap:wrap; justify-content:center; align-content:center; gap:2px 6px; font-size:12px; line-height:13px; }
 .mzk-sparse .mzk-heading { flex-basis:100%; justify-content:center; }
