@@ -72,6 +72,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn((22 * 60 + 39, "Przychodnie"), weekday)
         self.assertIn((12 * 60 + 35, "Przychodnie"), sunday)
 
+    def test_moon_times_stay_within_warsaw_day(self):
+        from data_providers import moon_times
+
+        # This UTC instant is already December 1 in Warsaw.
+        rise, setting = moon_times(dt.datetime(2026, 11, 30, 23, 30,
+                                               tzinfo=dt.timezone.utc))
+        self.assertIsNone(rise)
+        self.assertEqual(setting.date(), dt.date(2026, 12, 1))
+        self.assertEqual(setting.tzinfo, TZ)
+
+        rise, setting = moon_times(dt.datetime(2026, 12, 2, 20, tzinfo=TZ))
+        self.assertEqual(rise.date(), setting.date())
+        self.assertEqual(rise.hour, 0)
+
     def test_timetable_index_excludes_line_r(self):
         from bs4 import BeautifulSoup
         from transit import LINES, ROOT, versions

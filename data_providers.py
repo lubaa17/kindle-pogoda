@@ -72,7 +72,7 @@ def met_to_wmo(sym):
     return {'clearsky':0,'fair':1,'partlycloudy':2,'cloudy':3,'fog':45}.get(s)
 
 CURRENT = ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','pressure_msl','wind_speed_10m','wind_direction_10m')
-HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover')
+HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover','visibility','uv_index')
 DAILY = ('weather_code','temperature_2m_max','temperature_2m_min','sunrise','sunset','precipitation_sum','precipitation_probability_max')
 
 def blank(now):
@@ -252,6 +252,25 @@ def fetch_air_pollen_biomet(pressure,p_prev,wind_spd,wmo_code):
         diff=abs(pressure-p_prev)
         bio='Niekorzystny' if wmo_code in (95,96,99,65,75,82,86) or diff>=3.5 or wind_spd>=38 else 'Obojętny' if wmo_code in (51,53,55,61,63,71,73,80,81,45,48) or diff>=1.5 or wind_spd>=22 else 'Korzystny'
     return label,pm,pollen,(bio,'')
+
+def moon_times(now):
+    """Return rise and set in the station's local calendar day."""
+    if ephem is None:
+        return None, None
+    day = now.astimezone(TZ).date()
+    start = datetime.datetime.combine(day, datetime.time(), TZ).astimezone(UTC)
+    observer = ephem.Observer()
+    observer.lat, observer.lon = str(LAT), str(LON)
+    result = []
+    for event in (observer.next_rising, observer.next_setting):
+        try:
+            moment = event(ephem.Moon(), start=start.replace(tzinfo=None)).datetime()
+        except (ephem.AlwaysUpError, ephem.NeverUpError):
+            result.append(None)
+            continue
+        local = moment.replace(tzinfo=UTC).astimezone(TZ)
+        result.append(local if local.date() == day else None)
+    return tuple(result)
 
 def get_astro_and_zodiac(now):
     if ephem is None: return None, False, 'Brak efemeryd', '—', [], '—'

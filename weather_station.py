@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
-    get_astro_and_zodiac, get_aurora_and_events
+    get_astro_and_zodiac, get_aurora_and_events, moon_times
 )
 
 def event_kind(name):
@@ -290,6 +290,12 @@ def zodiac_art(name):
     return f'<img class="zart" src="data:image/png;base64,{data}" alt="">' if data else ""
 
 def ui_icon(name):
+    if name in ("moon_rise", "moon_set"):
+        direction = "M8 21l4-4 4 4m-4-4v6" if name == "moon_rise" else "M8 19l4 4 4-4m-4-2v6"
+        return ('<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"'
+                ' fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'
+                '<path d="M14 2a6 6 0 1 0 4 9 6 6 0 0 1-4-9Z" fill="#ddd"/>'
+                f'<path d="M2 14h20 {direction}"/></svg>')
     d = {
         "pollen": '<g fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12 C3 13 2 7 7 6 C5 0 12 0 13 5 C18 1 22 7 17 10 C22 15 15 18 12 13 C8 19 3 15 10 12 Z M12 14 V22 M12 20 L7 17"/><circle cx="12" cy="9" r="2"/><circle cx="21" cy="3" r="0.7"/><circle cx="22" cy="16" r="0.7"/></g>',
         "gauge": '<g fill="none" stroke="#111" stroke-width="1.8"><path d="M3 18 A10 10 0 1 1 21 18 Z M12 14 L17 7"/><circle cx="12" cy="14" r="1"/></g>',
@@ -377,6 +383,19 @@ def build_html():
     bio_ico = "" if bio_txt == "Brak danych" else ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
     illum, waxing, m_phase, z_title, retro_l, m_sign = get_astro_and_zodiac(now)
     astro_evs = get_aurora_and_events(now, hourly)
+    moon_rise, moon_set = moon_times(now)
+    visibility = nth(hourly.get("visibility", ()), off)
+    cloud_cover = nth(hourly.get("cloud_cover", ()), off)
+    uv = nth(hourly.get("uv_index", ()), off)
+    if visibility is None or visibility < 1000:
+        visibility_label = fmt(visibility, " m")
+    else:
+        visibility_label = fmt(visibility / 1000, " km", 1)
+    weather_details = ""
+    if any(value is not None for value in (visibility, cloud_cover, uv)):
+        weather_details = (f'<div class="weather-extra">Widoczność: <b>{visibility_label}</b>'
+                           f' &bull; Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b>'
+                           f' &bull; UV: <b>{fmt(uv, digits=1)}</b></div>')
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -522,7 +541,7 @@ def build_html():
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
           <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
-          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{allergy_html}
+          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</div>{weather_details}{allergy_html}
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
@@ -533,7 +552,13 @@ def build_html():
       </div>
       <div class="right-col">
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
-        <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+        <div class="moon-section">
+          <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
+          <div class="moon-bar" aria-label="Wschód i zachód Księżyca">
+            <div class="sitem">{ui_icon('moon_rise')}<div>Wschód<b>{moon_rise.strftime('%H:%M') if moon_rise else '—'}</b></div></div>
+            <div class="sitem">{ui_icon('moon_set')}<div>Zachód<b>{moon_set.strftime('%H:%M') if moon_set else '—'}</b></div></div>
+          </div>
+        </div>
         <div class="rooms"{rooms_size}>
           <div class="rcell">{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
           <div class="rcell">{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
