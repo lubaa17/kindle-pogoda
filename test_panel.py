@@ -19,6 +19,11 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  if full_board:
   w['hourly'].update(visibility=[12500]*12, cloud_cover=[100]*12, uv_index=[4.2]*12,
                      dew_point_2m=[-12.1]*12)
+  today = now.date()
+  first = today.replace(day=1)
+  w['month_conditions'] = d.month_conditions(
+   today, {(first + datetime.timedelta(days=i)).isoformat(): [3, 61, 99][i % 3]
+           for i in range(today.day + d.MONTH_FORECAST_DAYS - 1)})
  w['daily'].update(weather_code=[99,75,68,65,45,2,0],temperature_2m_max=[-10,-2,3,12,21,30,35],temperature_2m_min=[-24,-15,-5,0,8,15,20],precipitation_sum=[40,25,12,35,0,0,0] if load else [0]*7,sunrise=['2026-09-26T06:22']*7,sunset=['2026-09-26T18:12']*7)
  if hourly_codes is not None:
   w["hourly"]["weather_code"] = hourly_codes
@@ -254,6 +259,12 @@ if "--precipitation-preview" in sys.argv:
 
  assert layout["withStops"]["roomHeight"] < layout["noStops"]["roomHeight"], layout
  print("Odstępy i wysokości kafelków:", layout)
+
+ Fixed.date_parts = (2026, 12, 2)
+ now = Fixed.now(ZoneInfo(s.TIMEZONE))
+ render("Pierścień miesiąca — pełne obciążenie", code=99, load=2, hourly_codes=[73,63,68,99,73,73]*2,
+        full_board=True)
+ s.render_png("podglad-pierscienia-miesiecznego.png")
 
 
 # Self-contained iframe keeps original dashboard CSS and JS isolated.

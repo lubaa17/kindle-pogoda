@@ -196,6 +196,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .week-ring.ring-visible { visibility:visible; }
 .week-ring > div { height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; background:#fff; border-radius:50%; font-size:9px; line-height:12px; white-space:nowrap; }
 .week-ring strong { font-size:10px; margin-bottom:2px; }
+.ring-estimate { font-size:8px; line-height:9px; }
 .week-ring i { display:inline-block; width:6px; height:6px; border-radius:50%; }
 .ring-dry { background:#c4c4c4; }
 .ring-rain { background:#777; }

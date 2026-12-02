@@ -19,7 +19,8 @@ from PIL import Image, ImageDraw
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
-    get_astro_and_zodiac, get_aurora_and_events, moon_times, dew_point
+    get_astro_and_zodiac, get_aurora_and_events, moon_times, dew_point,
+    RAIN_CODES, SNOW_CODES, HAIL_CODES, condition_counts
 )
 
 def event_kind(name):
@@ -153,11 +154,6 @@ HAILSTONE = (
     'fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/>'
     '<path d="M-1.8 -3.8L-0.8 -0.25L4 0L1.8 3.8L-2.1 3.5L-0.8 -0.25Z" fill="#555"/>'
 )
-RAIN_CODES = (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
-SNOW_CODES = (71, 73, 75, 77, 85, 86)
-HAIL_CODES = (96, 99)
-
-
 def place_precipitation(motif, x, y, scale):
     return f'<g transform="translate({x} {y}) scale({scale})">{motif}</g>'
 
@@ -353,20 +349,31 @@ def render_warnings(warnings, now):
              f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}{more}</div>')
     return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
 
-def weekly_conditions(codes):
-    codes = list(codes)[:7]
-    if len(codes) != 7 or any(wmo_info(code)[0] == "Brak danych" for code in codes):
-        return ""
-    frozen = set(SNOW_CODES) | set(HAIL_CODES) | {56, 57, 66, 67, 68, 77}
-    snow = sum(code in frozen for code in codes)
-    rain = sum(code not in frozen and (code in RAIN_CODES or code == 95) for code in codes)
-    dry = len(codes) - rain - snow
+def conditions_ring(title, totals, accessible_label, estimated_days=0):
+    dry, rain, snow = totals
+    days = sum(totals)
     counts = (("dry", "Bez opadów", dry), ("rain", "Deszcz", rain), ("snow", "Śnieg/lód", snow))
     legend = "".join(f'<span><i class="ring-{kind}"></i><b>{count}</b> {label}</span>'
                      for kind, label, count in counts)
-    return (f'<aside class="week-ring" aria-label="Przegląd prognozy na 7 dni"'
-            f' style="--dry-end:{dry / 7 * 100:.2f}%;--rain-end:{(dry + rain) / 7 * 100:.2f}%">'
-            f'<div><strong>7 dni</strong>{legend}</div></aside>')
+    estimate = '<span class="ring-estimate">Szacunek</span>' if estimated_days else ""
+    return (f'<aside class="week-ring" aria-label="{accessible_label}"'
+            f' style="--dry-end:{dry / days * 100:.2f}%;--rain-end:{(dry + rain) / days * 100:.2f}%">'
+            f'<div><strong>{title}</strong>{estimate}{legend}</div></aside>')
+
+
+MONTH_NAMES = ("Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec",
+               "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień")
+
+
+def precipitation_overview(now, monthly, weekly_codes):
+    if monthly is not None:
+        counts, estimated_days = monthly
+        title = MONTH_NAMES[now.month - 1]
+        label = f"{title}: przegląd pogody, liczba dni szacowanych na podstawie archiwum: {estimated_days}"
+        return conditions_ring(title, counts, label, estimated_days)
+    codes = list(weekly_codes)[:7]
+    counts = condition_counts(codes) if len(codes) == 7 else None
+    return "" if counts is None else conditions_ring("7 dni", counts, "Przegląd prognozy na 7 dni")
 
 def humidity_display(value):
     if value is None or not 0 <= value <= 100:
@@ -449,7 +456,7 @@ def build_html():
                            f'<span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
                            f'<span>{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span></div>')
     dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
-    week_ring = weekly_conditions(daily.get("weather_code") or ())
+    overview_ring = precipitation_overview(now, w.get("month_conditions"), daily.get("weather_code") or ())
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -591,7 +598,7 @@ def build_html():
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
-        <div class="det">{week_ring}
+        <div class="det">{overview_ring}
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>

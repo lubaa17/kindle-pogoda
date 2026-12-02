@@ -14,6 +14,29 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_calendar_month_conditions_replace_estimate_and_ignore_next_month(self):
+        from data_providers import month_conditions
+        from weather_station import precipitation_overview
+
+        first = dt.date(2028, 2, 1)
+        codes = {first.replace(day=day).isoformat(): 3 for day in range(1, 17)}
+        counts, estimated = month_conditions(first, codes)
+        self.assertEqual((counts, estimated), ((21, 5, 3), 13))
+        ring = precipitation_overview(first, (counts, estimated), ())
+        self.assertIn("<strong>Luty</strong>", ring)
+        self.assertIn("Szacunek", ring)
+
+        codes.update({first.replace(day=day).isoformat(): 99 for day in range(17, 30)})
+        codes["2028-03-01"] = 61
+        complete = month_conditions(first.replace(day=29), codes)
+        self.assertEqual(complete, ((16, 0, 13), 0))
+        self.assertNotIn("Szacunek", precipitation_overview(first, complete, ()))
+
+        del codes["2028-02-02"]
+        missing = month_conditions(first.replace(day=29), codes)
+        self.assertIsNone(missing)
+        self.assertIn("<strong>7 dni</strong>", precipitation_overview(first, missing, [3] * 7))
+
     def test_imgw_warnings_city_scope_and_local_hours(self):
         from imgw_warnings import select_warnings
         from weather_station import render_warnings

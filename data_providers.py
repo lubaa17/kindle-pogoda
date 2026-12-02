@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import math
 import datetime
+from calendar import monthrange
 from zoneinfo import ZoneInfo
 import requests
 try:
@@ -74,6 +75,69 @@ def met_to_wmo(sym):
 CURRENT = ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','pressure_msl','wind_speed_10m','wind_direction_10m')
 HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover','visibility','uv_index','dew_point_2m')
 DAILY = ('weather_code','temperature_2m_max','temperature_2m_min','sunrise','sunset','precipitation_sum','precipitation_probability_max')
+
+RAIN_CODES = (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
+SNOW_CODES = (71, 73, 75, 77, 85, 86)
+HAIL_CODES = (96, 99)
+FROZEN_CODES = set(SNOW_CODES + HAIL_CODES + (56, 57, 66, 67, 68))
+
+# Daily WMO weather_code counts (dry, rain, snow/ice), ERA5 via Open-Meteo
+# archive, 2016-01-01 to 2025-12-31, local dates in Europe/Warsaw.
+MONTHLY_BASELINE_LOCATION = (53.4578, 18.7556, 'Europe/Warsaw')
+MONTHLY_BASELINE = (
+    (118, 80, 112), (116, 101, 66), (155, 115, 40), (138, 153, 9),
+    (143, 166, 1), (129, 171, 0), (96, 214, 0), (133, 177, 0),
+    (156, 144, 0), (129, 180, 1), (147, 120, 33), (130, 112, 68),
+)
+MONTH_FORECAST_DAYS = 16
+
+
+def condition_counts(codes):
+    counts = [0, 0, 0]
+    for code in codes:
+        if code in FROZEN_CODES:
+            counts[2] += 1
+        elif code in RAIN_CODES or code == 95:
+            counts[1] += 1
+        elif code in (0, 1, 2, 3, 45, 48):
+            counts[0] += 1
+        else:
+            return None
+    return tuple(counts)
+
+
+def month_conditions(today, codes_by_date):
+    days_in_month = monthrange(today.year, today.month)[1]
+    last_forecast_day = min(days_in_month, today.day + MONTH_FORECAST_DAYS - 1)
+    codes = (codes_by_date.get(today.replace(day=day).isoformat()) for day in range(1, last_forecast_day + 1))
+    counts = condition_counts(codes)
+    if counts is None:
+        return None
+    estimated_days = days_in_month - last_forecast_day
+    if not estimated_days:
+        return counts, 0
+    if (LAT, LON, TIMEZONE) != MONTHLY_BASELINE_LOCATION:
+        return None
+
+    baseline = MONTHLY_BASELINE[today.month - 1]
+    shares = [divmod(estimated_days * count, sum(baseline)) for count in baseline]
+    shares_left = estimated_days - sum(whole for whole, _ in shares)
+    largest_remainders = sorted(range(3), key=lambda i: shares[i][1], reverse=True)
+    return tuple(count + shares[i][0] + (i in largest_remainders[:shares_left])
+                 for i, count in enumerate(counts)), estimated_days
+
+
+def fetch_month_conditions(today):
+    try:
+        data = get_json('https://api.open-meteo.com/v1/forecast', params={
+            'latitude': LAT, 'longitude': LON, 'timezone': TIMEZONE,
+            'daily': 'weather_code', 'past_days': today.day - 1, 'forecast_days': MONTH_FORECAST_DAYS,
+        })['daily']
+        return month_conditions(today, dict(zip(data['time'], data['weather_code'], strict=True)))
+    except (requests.RequestException, KeyError, TypeError, ValueError) as e:
+        print(f'Przegląd miesiąca: {e}')
+        return None
+
 
 def blank(now):
     base = now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
@@ -190,6 +254,7 @@ def fetch_weather(now):
             obs.date=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC).replace(tzinfo=None)
             for k,fn in [('sunrise',obs.next_rising),('sunset',obs.next_setting)]: out['daily'][k][d]=fn(ephem.Sun()).datetime().replace(tzinfo=UTC).astimezone(TZ).isoformat()
         except Exception as e: print(f'Słońce: {e}')
+    out['month_conditions'] = fetch_month_conditions(now.astimezone(TZ).date())
     return out
 
 def gios_air(now):
