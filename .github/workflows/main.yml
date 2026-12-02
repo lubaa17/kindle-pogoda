@@ -32,8 +32,18 @@ jobs:
           restore-keys: weather-data-
       - name: Testy
         run: python -m unittest test_lunar_conjunctions test_release
+      - name: Odczyty Tuya
+        if: github.ref == 'refs/heads/kindle-2.0-final' && vars.TUYA_STATE_REPO != ''
+        continue-on-error: true
+        env:
+          TUYA_STATE_REPO: ${{ vars.TUYA_STATE_REPO }}
+          TUYA_STATE_PAT: ${{ secrets.TUYA_STATE_PAT }}
+        run: |
+          python -m pip install tuya-device-sharing-sdk==0.2.15 cryptography
+          python tuya_readings.py --output "$RUNNER_TEMP/tuya-readings.json"
       - name: Generowanie obrazu
         env:
+          TUYA_READINGS_FILE: ${{ runner.temp }}/tuya-readings.json
           DEVICE_READINGS_URL: ${{ secrets.DEVICE_READINGS_URL }}
           DEVICE_READINGS_TOKEN: ${{ secrets.DEVICE_READINGS_TOKEN }}
           MET_USER_AGENT: ${{ vars.MET_USER_AGENT }}
@@ -42,7 +52,7 @@ jobs:
         if: github.ref == 'refs/heads/kindle-2.0-final'
         run: python test_panel.py --precipitation-preview
       - uses: actions/upload-artifact@v4
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && vars.TUYA_STATE_REPO == ''
         with:
           name: kindle-weather-preview
           path: |

@@ -1,0 +1,183 @@
+"""Read the four Tuya sensors and keep rotating credentials in private GitHub storage."""
+import argparse
+import base64
+from datetime import datetime, timezone
+from getpass import getpass
+import json
+import logging
+import math
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+import webbrowser
+
+import requests
+from tuya_sharing import LoginControl, Manager
+
+
+CLIENT_ID = "HA_3y9q4ak7g4ephrvke"  # Public Tuya integration identifier used by Home Assistant.
+SENSORS = {"Balkon": "outdoor", "Salon": "living",
+           "Sypialnia": "bedroom", "Sypialnia dziecka": "child"}
+STATE_FILE = "tuya-session.json"
+
+
+class PrivateState:
+    def __init__(self, repository, token):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+            raise ValueError("Format repozytorium: użytkownik/nazwa")
+        self.url = f"https://api.github.com/repos/{repository}"
+        self.session = requests.Session()
+        self.session.headers.update({"Authorization": f"Bearer {token}",
+                                     "Accept": "application/vnd.github+json"})
+        self.sha = None
+        info = self.request("GET", "")
+        if info.status_code != 200 or info.json().get("visibility") != "private":
+            raise ValueError("Wymagane osobne prywatne repozytorium GitHub")
+
+    def request(self, method, path, **kwargs):
+        return self.session.request(method, self.url + path, timeout=(5, 15),
+                                    allow_redirects=False, **kwargs)
+
+    def load(self, allow_missing=False):
+        response = self.request("GET", f"/contents/{STATE_FILE}")
+        if allow_missing and response.status_code == 404:
+            return None
+        if response.status_code != 200:
+            raise ValueError(f"Odczyt prywatnej sesji: HTTP {response.status_code}")
+        document = response.json()
+        self.sha = document["sha"]
+        return json.loads(base64.b64decode(document["content"]))
+
+    def save(self, data):
+        content = base64.b64encode(json.dumps(data).encode()).decode()
+        body = {"message": "Update Tuya session", "content": content}
+        if self.sha:
+            body["sha"] = self.sha
+        response = self.request("PUT", f"/contents/{STATE_FILE}", json=body)
+        if response.status_code not in (200, 201):
+            raise ValueError(f"Zapis prywatnej sesji: HTTP {response.status_code}")
+        self.sha = response.json()["content"]["sha"]
+
+
+class TokenCapture:
+    renewed = None
+
+    def update_token(self, token):
+        self.renewed = token
+
+
+def pairing():
+    import qrcode
+
+    user_code = getpass("Kod użytkownika Smart Life: ").strip()
+    if not user_code:
+        raise ValueError("Brak kodu użytkownika Smart Life")
+    login = LoginControl()
+    response = login.qr_code(CLIENT_ID, "haauthorize", user_code)
+    if not response.get("success"):
+        raise ValueError("Tuya nie wygenerowała QR")
+    qr_token = response["result"]["qrcode"]
+    with TemporaryDirectory() as folder:
+        qr = Path(folder, "tuya-qr.png")
+        qrcode.make(f"tuyaSmart--qrLogin?token={qr_token}").save(qr)
+        webbrowser.open(qr.as_uri())
+        input("Zeskanuj QR w Smart Life, zatwierdź dostęp i naciśnij Enter. ")
+        success, session = login.login_result(qr_token, CLIENT_ID, user_code)
+    if not success:
+        raise ValueError("Tuya nie potwierdziła dostępu")
+    return {"user_code": user_code, "terminal_id": session["terminal_id"],
+            "endpoint": session["endpoint"],
+            "token": {key: session[key] for key in
+                      ("t", "uid", "expire_time", "access_token", "refresh_token")}}
+
+
+def measured_value(device, code, units):
+    value = device.status.get(code)
+    spec = device.status_range.get(code)
+    if type(value) not in (int, float) or not math.isfinite(value) or not spec:
+        return None
+    try:
+        details = json.loads(spec.values)
+        unit, scale = details["unit"], details["scale"]
+        if unit in units and type(scale) is int and 0 <= scale <= 6:
+            return value / 10**scale
+    except (TypeError, ValueError, KeyError):
+        pass
+    return None
+
+
+def readings(devices):
+    result = {}
+    seen = set()
+    for device in devices:
+        role = SENSORS.get(device.name)
+        if not role:
+            continue
+        if role in seen:
+            raise ValueError("W Smart Life przypisano tę samą nazwę kilku czujnikom")
+        seen.add(role)
+        stamp = getattr(device, "update_time", None)
+        if not device.online or type(stamp) not in (int, float) or stamp <= 0:
+            continue
+        try:
+            stamp = stamp / 1000 if stamp >= 100_000_000_000 else stamp
+            reported = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
+        except (ValueError, OverflowError, OSError):
+            continue
+        row = {"measured_at": reported}
+        temp = measured_value(device, "va_temperature", ("℃", "°C"))
+        humidity = measured_value(device, "va_humidity", ("%",))
+        if temp is not None:
+            row["temperature_c"] = temp
+        if humidity is not None:
+            row["humidity_pct"] = humidity
+        if len(row) > 1:
+            result[role] = row
+    return result
+
+
+def collect(storage, state):
+    capture = TokenCapture()
+    manager = Manager(CLIENT_ID, state["user_code"], state["terminal_id"],
+                      state["endpoint"], state["token"], listener=capture)
+    try:
+        manager.update_device_cache()
+    finally:
+        if capture.renewed:
+            state["token"] = capture.renewed
+            storage.save(state)
+    return readings(manager.device_map.values())
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pair", action="store_true")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    logging.getLogger("tuya_sharing").disabled = True
+    repository = os.getenv("TUYA_STATE_REPO")
+    token = os.getenv("TUYA_STATE_PAT")
+    if args.pair:
+        repository = repository or input("Prywatne repozytorium (użytkownik/nazwa): ").strip()
+        token = token or getpass("Token GitHub do prywatnego repozytorium: ").strip()
+    elif not (repository and token and args.output):
+        parser.error("Wymagane TUYA_STATE_REPO, TUYA_STATE_PAT i --output")
+
+    storage = PrivateState(repository, token)
+    state = storage.load(allow_missing=args.pair)
+    if args.pair:
+        storage.save(pairing())
+        print("Zapisano sesję w prywatnym repozytorium.")
+    else:
+        data = collect(storage, state)
+        args.output.write_text(json.dumps(data), encoding="utf-8")
+        print(f"Tuya: dostępne wartości z {len(data)}/4 czujników.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, requests.RequestException, EOFError) as error:
+        # External errors may include authorization data or a URL containing a token.
+        raise SystemExit(f"Tuya: konfiguracja lub odczyt nie powiodły się ({type(error).__name__}).") from None

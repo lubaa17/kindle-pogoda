@@ -47,6 +47,18 @@ def device_readings(now):
         logging.warning("Odczyty urządzeń niedostępne")
         data = {}
 
+    tuya_path = os.getenv("TUYA_READINGS_FILE")
+    if tuya_path and Path(tuya_path).is_file():
+        try:
+            tuya = json.loads(Path(tuya_path).read_text(encoding="utf-8"))
+            if not isinstance(tuya, dict):
+                raise ValueError("Expected an object")
+            for name in ("outdoor", "living", "bedroom", "child"):
+                if isinstance(tuya.get(name), dict):
+                    data[name] = tuya[name]
+        except (OSError, ValueError):
+            logging.warning("Odczyty Tuya niedostępne")
+
     readings = {}
     for name in ("outdoor", "living", "bedroom", "child"):
         row = data.get(name)

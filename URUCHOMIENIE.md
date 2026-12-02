@@ -25,3 +25,36 @@ Czujniki outdoor, living, bedroom i child podają `temperature_c` oraz opcjonaln
 Jeśli masz działający Home Assistant, plik `collect_devices.py` pobiera encje skonfigurowane przez `HA_URL`, `HA_TOKEN`, `HA_OUTDOOR_TEMPERATURE`, `HA_LIVING_TEMPERATURE`, `HA_BEDROOM_TEMPERATURE`, `HA_CHILD_TEMPERATURE`, odpowiadające zmienne z końcówką `_HUMIDITY` i opcjonalne `HA_KINDLE_BATTERY`. Wskaż `DEVICE_READINGS_FILE` dla kolektora i renderera. Weryfikacja znaczników i jednostek na urządzeniu zależy od konkretnych encji. Pliku telemetrycznego i tokenów nie dodawaj do publicznego repozytorium.
 
 Odczyt baterii wymaga dostępnej encji albo mechanizmu odczytu na Kindle. Gotowy kontrakt przyjmuje procent z rzeczywistego odczytu. Ścieżki na Kindle, uprawnienia, harmonogram odczytu oraz dostarczanie danych do GitHub Actions dobierz po sprawdzeniu oprogramowania WP63GW i modeli czujników. Lokalny wariant działa bez opłat za API przy istniejącym hoście Home Assistant.
+
+### Tuya Device Sharing SDK na gałęzi testowej
+
+Czujniki pozostają na koncie Smart Life. Kolektor dopasowuje nazwy urządzeń:
+`Balkon`, `Salon`, `Sypialnia`, `Sypialnia dziecka`. Korzysta wyłącznie
+z pomiarów temperatury i wilgotności oraz czasu aktualizacji statusu urządzenia.
+Status nie daje osobnych znaczników czasu dla każdego pomiaru.
+
+1. Załóż osobne **prywatne** repozytorium i zaznacz dodanie pliku README.
+2. Utwórz token GitHub typu *fine-grained* dla tego jednego repozytorium.
+   Nadaj mu uprawnienie **Contents: Read and write**.
+3. Na swoim komputerze zainstaluj biblioteki i uruchom parowanie:
+
+   ```powershell
+   python -m pip install "tuya-device-sharing-sdk==0.2.15" cryptography "qrcode[pil]==8.2"
+   python .\tuya_readings.py --pair
+   ```
+
+   Wpisz nazwę prywatnego repozytorium, token GitHub i kod użytkownika
+   Smart Life. Zeskanuj QR w Smart Life. Aplikacja zapisze sesję w prywatnym
+   repozytorium. Zachowuj je jako prywatne. Nie przesyłaj nikomu tokenu ani QR.
+4. W repozytorium stacji dodaj zmienną Actions `TUYA_STATE_REPO` z nazwą
+   prywatnego repozytorium w formacie `właściciel/nazwa` oraz sekret Actions
+   `TUYA_STATE_PAT` z tym samym tokenem.
+5. Uruchom workflow **Pogoda Kindle** dla gałęzi `kindle-2.0-final`. W kroku
+   **Odczyty Tuya** pojawi się liczba urządzeń, które zwróciły dane.
+   Test przy włączonej integracji pomija publiczne artefakty PNG z odczytami.
+   Harmonogram publikacji na `main` jest osobnym etapem wdrożenia.
+
+Po jednorazowej konfiguracji laptop może być wyłączony. Tuya odświeża sesję
+w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
+Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
+`TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
