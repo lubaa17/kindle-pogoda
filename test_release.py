@@ -76,15 +76,30 @@ class ReleaseTests(unittest.TestCase):
         from data_providers import moon_times
 
         # This UTC instant is already December 1 in Warsaw.
-        rise, setting = moon_times(dt.datetime(2026, 11, 30, 23, 30,
-                                               tzinfo=dt.timezone.utc))
+        rise, setting, visible = moon_times(dt.datetime(2026, 11, 30, 23, 30,
+                                                        tzinfo=dt.timezone.utc))
         self.assertIsNone(rise)
         self.assertEqual(setting.date(), dt.date(2026, 12, 1))
         self.assertEqual(setting.tzinfo, TZ)
+        self.assertEqual(visible, setting - setting.replace(hour=0, minute=0, second=0, microsecond=0))
 
-        rise, setting = moon_times(dt.datetime(2026, 12, 2, 20, tzinfo=TZ))
+        rise, setting, visible = moon_times(dt.datetime(2026, 12, 2, 20, tzinfo=TZ))
         self.assertEqual(rise.date(), setting.date())
         self.assertEqual(rise.hour, 0)
+        self.assertEqual(visible, setting - rise)
+
+        rise, setting, visible = moon_times(dt.datetime(2026, 6, 23, 20, tzinfo=TZ))
+        self.assertLess(setting, rise)
+        start = dt.datetime(2026, 6, 23, tzinfo=TZ)
+        self.assertEqual(visible, setting - start + (start + dt.timedelta(days=1) - rise))
+
+    def test_dew_point(self):
+        from data_providers import dew_point
+
+        self.assertAlmostEqual(dew_point(20, 50), 9.3, places=1)
+        self.assertAlmostEqual(dew_point(-12, 100), -12)
+        self.assertIsNone(dew_point(20, 0))
+        self.assertIsNone(dew_point(None, 50))
 
     def test_timetable_index_excludes_line_r(self):
         from bs4 import BeautifulSoup

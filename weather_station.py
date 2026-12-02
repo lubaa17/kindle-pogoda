@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 from data_providers import (
     CITY_NAME, TIMEZONE, DEFAULT_SALON, DEFAULT_SYPIALNIA, DEFAULT_DZIECKO,
     SPECIAL_DAYS, IMIENINY_SAMPLE, nth, fetch_weather, fetch_air_pollen_biomet,
-    get_astro_and_zodiac, get_aurora_and_events, moon_times
+    get_astro_and_zodiac, get_aurora_and_events, moon_times, dew_point
 )
 
 def event_kind(name):
@@ -383,19 +383,27 @@ def build_html():
     bio_ico = "" if bio_txt == "Brak danych" else ui_icon("bio_good" if bio_txt == "Korzystny" else ("bio_ok" if bio_txt == "Obojętny" else "bio_bad"))
     illum, waxing, m_phase, z_title, retro_l, m_sign = get_astro_and_zodiac(now)
     astro_evs = get_aurora_and_events(now, hourly)
-    moon_rise, moon_set = moon_times(now)
+    moon_rise, moon_set, moon_duration = moon_times(now)
+    moon_duration_label = "—"
+    if moon_duration is not None:
+        hours, minutes = divmod(int(moon_duration.total_seconds()) // 60, 60)
+        moon_duration_label = f"{hours} h {minutes:02d} min"
     visibility = nth(hourly.get("visibility", ()), off)
     cloud_cover = nth(hourly.get("cloud_cover", ()), off)
     uv = nth(hourly.get("uv_index", ()), off)
+    dew = dew_point(outdoor, outdoor_humidity)
+    if dew is None:
+        dew = nth(hourly.get("dew_point_2m", ()), off)
     if visibility is None or visibility < 1000:
         visibility_label = fmt(visibility, " m")
     else:
         visibility_label = fmt(visibility / 1000, " km", 1)
     weather_details = ""
-    if any(value is not None for value in (visibility, cloud_cover, uv)):
-        weather_details = (f'<div class="weather-extra">Widoczność: <b>{visibility_label}</b>'
-                           f' &bull; Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b>'
-                           f' &bull; UV: <b>{fmt(uv, digits=1)}</b></div>')
+    if any(value is not None for value in (visibility, cloud_cover, uv, dew)):
+        weather_details = (f'<div class="weather-extra"><span>Widoczność: <b>{visibility_label}</b></span>'
+                           f'<span>Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
+                           f'<span>UV: <b>{fmt(uv, digits=1)}</b></span>'
+                           f'<span>Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span></div>')
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -554,9 +562,10 @@ def build_html():
         <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
         <div class="moon-section">
           <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
-          <div class="moon-bar" aria-label="Wschód i zachód Księżyca">
+          <div class="moon-bar" aria-label="Wschód, zachód i czas Księżyca nad horyzontem">
             <div class="sitem">{ui_icon('moon_rise')}<div>Wschód<b>{moon_rise.strftime('%H:%M') if moon_rise else '—'}</b></div></div>
             <div class="sitem">{ui_icon('moon_set')}<div>Zachód<b>{moon_set.strftime('%H:%M') if moon_set else '—'}</b></div></div>
+            <div class="sitem moon-duration">{ui_icon('clock')}<div>Nad horyzontem<b>{moon_duration_label}</b></div></div>
           </div>
         </div>
         <div class="rooms"{rooms_size}>
@@ -572,6 +581,7 @@ def build_html():
       const hero = document.querySelector('.hero-icon svg');
       if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
       const bar = document.querySelector('.top-l');
+      const city = bar.querySelector('.top-city');
       const parts = [...bar.querySelectorAll('.top-info')];
       const fullLabels = parts.map(el => el.textContent);
       const fits = () => bar.scrollWidth <= bar.clientWidth;
@@ -584,6 +594,7 @@ def build_html():
       }};
       const fit = () => {{
         bar.style.removeProperty('--info-size');
+        city.classList.remove('top-truncate');
         for (const [i, el] of parts.entries()) {{
           el.classList.remove('top-truncate');
           el.textContent = fullLabels[i];
@@ -607,6 +618,7 @@ def build_html():
         const last = parts[parts.length - 1];
         if (last && parts.length > 2) last.classList.add('top-truncate');
         if (bar.scrollWidth > bar.clientWidth && parts.length > 3) parts[2].classList.add('top-truncate');
+        if (!fits()) city.classList.add('top-truncate');
       }};
       const fitTemperature = () => {{
         const temperature = document.querySelector('.temp-big');

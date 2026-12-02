@@ -72,7 +72,7 @@ def met_to_wmo(sym):
     return {'clearsky':0,'fair':1,'partlycloudy':2,'cloudy':3,'fog':45}.get(s)
 
 CURRENT = ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','pressure_msl','wind_speed_10m','wind_direction_10m')
-HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover','visibility','uv_index')
+HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover','visibility','uv_index','dew_point_2m')
 DAILY = ('weather_code','temperature_2m_max','temperature_2m_min','sunrise','sunset','precipitation_sum','precipitation_probability_max')
 
 def blank(now):
@@ -253,12 +253,20 @@ def fetch_air_pollen_biomet(pressure,p_prev,wind_spd,wmo_code):
         bio='Niekorzystny' if wmo_code in (95,96,99,65,75,82,86) or diff>=3.5 or wind_spd>=38 else 'Obojętny' if wmo_code in (51,53,55,61,63,71,73,80,81,45,48) or diff>=1.5 or wind_spd>=22 else 'Korzystny'
     return label,pm,pollen,(bio,'')
 
+def dew_point(temperature, humidity):
+    """Approximate dew point in Celsius from a colocated temperature and RH."""
+    if temperature is None or humidity is None or not -50 <= temperature <= 65 or not 0 < humidity <= 100:
+        return None
+    ratio = math.log(humidity / 100) + 17.62 * temperature / (243.12 + temperature)
+    return 243.12 * ratio / (17.62 - ratio)
+
 def moon_times(now):
-    """Return rise and set in the station's local calendar day."""
+    """Return local rise, local set and total time above the horizon today."""
     if ephem is None:
-        return None, None
+        return None, None, None
     day = now.astimezone(TZ).date()
     start = datetime.datetime.combine(day, datetime.time(), TZ).astimezone(UTC)
+    end = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time(), TZ).astimezone(UTC)
     observer = ephem.Observer()
     observer.lat, observer.lon = str(LAT), str(LON)
     result = []
@@ -268,9 +276,18 @@ def moon_times(now):
         except (ephem.AlwaysUpError, ephem.NeverUpError):
             result.append(None)
             continue
-        local = moment.replace(tzinfo=UTC).astimezone(TZ)
-        result.append(local if local.date() == day else None)
-    return tuple(result)
+        result.append(moment.replace(tzinfo=UTC))
+    rise, setting = result
+    visible = None
+    if rise is not None and setting is not None:
+        # If setting comes first, visibility spans both sides of the interval below the horizon.
+        if rise <= setting:
+            visible = min(setting, end) - min(rise, end)
+        else:
+            visible = (min(setting, end) - start) + (end - min(rise, end))
+    return (rise.astimezone(TZ) if rise is not None and rise < end else None,
+            setting.astimezone(TZ) if setting is not None and setting < end else None,
+            visible)
 
 def get_astro_and_zodiac(now):
     if ephem is None: return None, False, 'Brak efemeryd', '—', [], '—'

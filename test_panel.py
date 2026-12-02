@@ -10,10 +10,14 @@ css=Path('style.css').read_text(); cases=[]
 phases=[(0,True,'Nów'),(15,True,'Przybywający sierp'),(50,True,'Pierwsza kwadra'),(85,True,'Garbaty przybywający'),(100,True,'Pełnia'),(100,True,'Pełnia Grzybiarzy'),(100,True,'Superpełnia'),(75,False,'Garbaty ubywający'),(50,False,'Ostatnia kwadra'),(10,False,'Malejący sierp')]
 events=[('Zorza polarna','Kp 9 · pozostały 2 godz.'),('Perseidy','ZHR 100'),('Możliwe obłoki srebrzyste','za 1 godz.'),('Księżyc + Jowisz','3,2°'),('ISS','22:15'),('Kometa','22:40')]
 zodiacs=['Baran','Byk','Bliźnięta','Rak','Lew','Panna','Waga','Skorpion','Strzelec','Koziorożec','Wodnik','Ryby']
+base_device_readings = s.device_readings
 def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=None,hourly_codes=None,hourly_precipitation=None,full_board=False):
  w=d.blank(now); w.update(source='TEST',temperature_source='TEST',pressure_previous=1000)
  w['current'].update(temperature_2m=temp,apparent_temperature=temp-8,relative_humidity_2m=99,wind_speed_10m=89,wind_direction_10m=225,pressure_msl=987,weather_code=code)
  w['hourly'].update(temperature_2m=[temp+i for i in range(12)],weather_code=[code]*12,precipitation=([0,12,8,4,15,1]*2 if load else [0]*12),precipitation_probability=[100 if load else 0]*12)
+ if full_board:
+  w['hourly'].update(visibility=[12500]*12, cloud_cover=[100]*12, uv_index=[4.2]*12,
+                     dew_point_2m=[-12.1]*12)
  w['daily'].update(weather_code=[99,75,68,65,45,2,0],temperature_2m_max=[-10,-2,3,12,21,30,35],temperature_2m_min=[-24,-15,-5,0,8,15,20],precipitation_sum=[40,25,12,35,0,0,0] if load else [0]*7,sunrise=['2026-09-26T06:22']*7,sunset=['2026-09-26T18:12']*7)
  if hourly_codes is not None:
   w["hourly"]["weather_code"] = hourly_codes
@@ -26,7 +30,10 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  i,wa,name=phase;s.get_astro_and_zodiac=lambda n:(i,wa,f'{name} • {i}%','♌ '+z,['☿ Merkury (R)','♀ Wenus (R)','♂ Mars (R)'] if load==2 else [],'☽ w Skorpionie')
  s.get_aurora_and_events=lambda n,hourly=None:custom_events if custom_events is not None else events if load==2 else events[:1] if load==1 else []
  s.departure_board=lambda n: (([( (n,"2","Tarpno"))] if load else [], [(n,"12","Poniatowskiego")] if load else [], []), [False]*3, False)
+ s.device_readings = base_device_readings
  if full_board:
+  s.device_readings = lambda n: ({"outdoor": (temp, 99), "living": (27.2, 66),
+                                "bedroom": (25.2, 48), "child": (15, 27)}, 8)
   def departures(n):
    def trip(minutes,line,direction):
     return n + datetime.timedelta(minutes=minutes), line, direction
@@ -97,6 +104,7 @@ if "--precipitation-preview" in sys.argv:
         custom_events=timed_events + [timed_event("Tranzyt","Wenus",115,202),
                                       timed_event("Zakrycie Marsa","Widoczne",151),
                                       timed_event("Opozycja Saturna","",101,261)])
+ s.render_png("podglad-pelne-obciazenie.png")
 
  # Exercise geometry in the same Chromium and with the production CSS and script.
  from bs4 import BeautifulSoup
@@ -162,16 +170,27 @@ if "--precipitation-preview" in sys.argv:
      const rooms = rect('.rooms');
      const mzk = document.querySelector('.mzk');
      const gap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight) - rooms.bottom;
-     const clipped = [...document.querySelectorAll('.rcell')].some(cell =>
-       [...cell.children].some(child => child.getBoundingClientRect().bottom > rooms.bottom - 1));
+     const clipped = [...document.querySelectorAll('.rcell')].some(cell => {
+       const tile = cell.getBoundingClientRect();
+       return [...cell.children].some(child => {
+         const content = child.getBoundingClientRect();
+         return content.bottom > Math.min(rooms.bottom, tile.bottom) + 1
+           || content.left < tile.left - 1 || content.right > tile.right + 1;
+       });
+     });
      const forecastBottom = Math.max(...[...document.querySelectorAll('.dcol, .dcol > *')]
        .map(el => el.getBoundingClientRect().bottom));
      const forecastGap = (mzk ? mzk.getBoundingClientRect().top : document.body.clientHeight)
        - forecastBottom;
      const clockBottom = Math.max(...[...document.querySelectorAll('.astro-clock')]
        .map(el => el.getBoundingClientRect().bottom));
+     const extra = rect('.weather-extra');
+     const detailsFit = [...document.querySelectorAll('.weather-extra > span')]
+       .every(item => item.getBoundingClientRect().right <= extra.right);
      return {gap, forecastGap, roomHeight: rooms.height, clipped,
              astroGap: rooms.top - rect('.astro').bottom,
+             moonGap: rooms.top - rect('.moon-bar').bottom,
+             detailsFit,
              clockGap: rooms.top - clockBottom};
    };
    const temps = [...document.querySelectorAll('.dtemp')];
@@ -212,7 +231,7 @@ if "--precipitation-preview" in sys.argv:
  assert layout_evidence is not None, "Brak wyniku kontroli kafelków w Chromium"
  layout = json.loads(layout_evidence.get_text())
  for state in (layout["withStops"], layout["noStops"]):
-  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and not state["clipped"], layout
+  assert state["gap"] >= 5 and state["forecastGap"] >= 5 and state["astroGap"] >= 5 and state["clockGap"] >= 5 and state["moonGap"] >= 5 and state["detailsFit"] and not state["clipped"], layout
  assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
  assert layout["hasTwoRows"] and layout["headerFits"], layout
  assert len(soup.select(".astro-clock strong")) == 8

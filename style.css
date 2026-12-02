@@ -13,9 +13,10 @@ body { width: 800px; height: 600px; background: #FFF; color: #111; overflow: hid
 .temp-big { font-size: 96px; font-weight: bold; line-height: 1; letter-spacing: -3px; }
 .desc-big { font-size: 21px; font-weight: bold; margin: 0 0 6px 10px; }
 .det { font-size: 12.6px; line-height: 1.62; margin-left: 8px; }
-.sun-bar { display: grid; grid-template-columns: 1fr 1fr 1.25fr; border-top: 1.5px solid #444; border-bottom: 1.5px solid #444; margin: 7px 0; padding: 6px 4px; font-size: 11.5px; }
+.sun-bar { display: grid; grid-template-columns: 1fr 1fr minmax(max-content, 1.25fr); border-top: 1.5px solid #444; border-bottom: 1.5px solid #444; margin: 7px 0; padding: 6px 4px; font-size: 11.5px; }
 .sitem { display: flex; align-items: center; gap: 7px; }
 .sitem b { display: block; font-size: 15.5px; }
+.sun-bar .sitem:last-child b { white-space: nowrap; }
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 4px; flex: 1; align-items: stretch; }
 .dcol { text-align: center; padding: 6px 2px; border-radius: 8px; border-right: 1px solid #CCC; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
 .dcol:last-child { border-right: none; }
@@ -157,11 +158,13 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .astro-primary.astro-soon { border-color:#111; box-shadow:inset 0 0 0 1px #111; }
 .astro-primary.astro-peak { background:#171717; border-color:#171717; color:#fff; }
 .astro-secondary { margin-top:4px; color:#111; }
-.moon-bar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-block:1px solid #444; padding:2px 6px; }
-.moon-bar .sitem { justify-content:center; font-size:10px; line-height:11px; }
-.moon-bar .sitem b { font-size:14px; line-height:15px; }
+.moon-bar { display:grid; grid-template-columns:1fr 1fr 1.25fr; border-block:1px solid #444; padding:2px 6px; }
+.moon-bar .sitem { justify-content:center; gap:4px; font-size:10px; line-height:11px; white-space:nowrap; }
+.moon-bar .sitem b { font-size:13px; line-height:15px; }
+.moon-bar .moon-duration > svg { width:21px; height:21px; flex:none; }
 .right-col:has(.moon-section) .room-icon { width:48px; height:48px; }
-.weather-extra { padding-left:21px; white-space:nowrap; }
+.weather-extra { padding-left:21px; display:flex; flex-wrap:wrap; column-gap:11px; font-size:11.5px; }
+.weather-extra > span { white-space:nowrap; }
 .left-col:has(.weather-extra) .curr-row { height:121px; }
 
 .mzk-trip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height:12px; white-space: nowrap; vertical-align: top; }
