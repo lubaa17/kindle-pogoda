@@ -9,7 +9,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import datetime
-from calendar_pl import names_for, occasions
+from calendar_pl import names_for, occasions, public_holiday
 from device_readings import device_readings
 from imgw_warnings import fetch_warnings
 from transit import departure_board
@@ -520,9 +520,13 @@ def build_html():
     dni_s = ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")
     days_html = ""
     for d in range(7):
-        dt_d = now + datetime.timedelta(days=d)
-        wd = dt_d.weekday()
+        forecast_date = now.date() + datetime.timedelta(days=d)
+        wd = forecast_date.weekday()
         d_cls = "dcol sat" if wd == 5 else ("dcol sun" if wd == 6 else "dcol")
+        holiday = public_holiday(forecast_date)
+        if holiday:
+            d_cls += " statutory-holiday"
+        holiday_title = ' title="Święto ustawowo wolne od pracy"' if holiday else ""
         dc = nth(daily.get("weather_code", ()), d)
         tmax = nth(daily.get("temperature_2m_max", ()), d)
         tmin = nth(daily.get("temperature_2m_min", ()), d)
@@ -534,7 +538,13 @@ def build_html():
             d_bar = (f'<div class="dbar-wrap"><div class="dbar" style="height:{dbh}px">'
                      f'{precipitation_bar(dc)}</div></div>')
         _, short_d = wmo_info(dc)
-        days_html += f'<div class="{d_cls}"><div class="dhead"><div class="dname">{dni_s[wd]}</div><div class="ddate">{dt_d:%d.%m}</div></div><div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div><div class="ddesc">{short_d}</div></div>'
+        days_html += (
+            f'<div class="{d_cls}"{holiday_title}><div class="dhead"><div class="dname">{dni_s[wd]}</div>'
+            f'<time class="ddate" datetime="{forecast_date:%Y-%m-%d}">{forecast_date:%d.%m}</time></div>'
+            f'<div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>'
+            f'{weather_svg(dc, tmax, 40)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div>'
+            f'<div class="ddesc">{short_d}</div></div>'
+        )
 
     allergy_html = ""
     if pollen:

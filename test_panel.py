@@ -288,6 +288,27 @@ if "--precipitation-preview" in sys.argv:
         full_board=True)
  s.render_png("podglad-pierscienia-miesiecznego.png")
 
+ holiday_dates = {"2026-12-24", "2026-12-25", "2026-12-26", "2027-01-01",
+                  "2027-03-28", "2027-03-29"}
+ starts = [(2026, 12, day) for day in range(22, 29)] + [(2027, 3, 23)]
+ for Fixed.date_parts in starts:
+  now = Fixed.now(ZoneInfo(s.TIMEZONE))
+  render("Prognoza — weekend i święta " + str(now.date()), full_board=True)
+  page = BeautifulSoup(cases[-1][1], "html.parser")
+  tiles = page.select(".days > .dcol")
+  assert len(tiles) == 7
+  for index, tile in enumerate(tiles):
+   day = now.date() + datetime.timedelta(days=index)
+   expected_weekend = {5: {"sat"}, 6: {"sun"}}.get(day.weekday(), set())
+   classes = set(tile["class"])
+   assert tile.select_one("time.ddate")["datetime"] == day.isoformat()
+   assert tile.select_one(".dname").get_text() == ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")[day.weekday()]
+   assert classes.intersection({"sat", "sun"}) == expected_weekend
+   assert ("statutory-holiday" in classes) == (day.isoformat() in holiday_dates)
+  if Fixed.date_parts == starts[0]:
+   s.render_png("podglad-weekendu-i-swiat.png")
+ print("Sprawdzone początki prognozy i święta:", len(starts))
+
 
 # Self-contained iframe keeps original dashboard CSS and JS isolated.
 Path('Kindle_panel_diagnostyczny.html').write_text('''<!doctype html><meta charset=utf-8><title>Kindle – panel diagnostyczny</title><style>body{font:16px system-ui;background:#eee;margin:16px}iframe{width:800px;height:600px;border:1px solid #999;background:white}select,button{font:inherit;padding:8px}p{max-width:800px}</style><h1>Kindle – panel diagnostyczny</h1><p>Dane syntetyczne, nie prognoza. Wybierz scenariusz. Dashboard 800 × 600.</p><select id=s></select> <button id=prev>←</button> <button id=next>→</button><p id=status></p><iframe id=f title="Dashboard"></iframe><script>const cases='''+json.dumps(cases,ensure_ascii=False).replace('</','<\\/')+''';const s=document.querySelector('#s'),f=document.querySelector('#f');cases.forEach((c,i)=>s.add(new Option(c[0],i)));function show(){f.srcdoc=cases[+s.value][1];document.querySelector('#status').textContent=(+s.value+1)+' / '+cases.length;}s.onchange=show;prev.onclick=()=>{s.selectedIndex=(s.selectedIndex+cases.length-1)%cases.length;show()};next.onclick=()=>{s.selectedIndex=(s.selectedIndex+1)%cases.length;show()};s.selectedIndex=cases.length-3;show();</script>''',encoding='utf8')
