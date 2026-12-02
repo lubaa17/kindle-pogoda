@@ -389,7 +389,7 @@ def humidity_display(value):
             f'{fill}<path d="{outline}" fill="none" stroke="currentColor" stroke-width="1.5"/>'
             f'</svg> {fmt(value, "%")}</span>')
 
-def sensor_battery_icon(sensor, reading, *, vertical=False):
+def sensor_battery_icon(sensor, reading):
     percent, state = reading
     if (percent is not None and percent > 10) or (percent is None and state != "low"):
         return ""
@@ -399,13 +399,10 @@ def sensor_battery_icon(sensor, reading, *, vertical=False):
         label += f" ({percent:g}%)"
     mark = ('<path d="M5 11 15 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
             if critical else '<rect x="4" y="5" width="3" height="4" rx=".5" fill="currentColor"/>')
-    shape = ('<rect x="1" y="2" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
-             f'<path d="M20 5h2v4h-2Z" fill="currentColor"/>{mark}')
-    width, height = (14, 23) if vertical else (23, 14)
-    if vertical:
-        shape = f'<g transform="translate(0 23) rotate(-90)">{shape}</g>'
-    return (f'<svg class="sensor-battery" width="{width}" height="{height}" viewBox="0 0 {width} {height}"'
-            f' role="img" aria-label="{sensor} — {label}"><title>{sensor} — {label}</title>{shape}</svg>')
+    return ('<svg class="sensor-battery" width="23" height="14" viewBox="0 0 23 14"'
+            f' role="img" aria-label="{sensor} — {label}"><title>{sensor} — {label}</title>'
+            '<rect x="1" y="2" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+            f'<path d="M20 5h2v4h-2Z" fill="currentColor"/>{mark}</svg>')
 
 
 def moon_phase_svg(illum, waxing):
@@ -432,7 +429,7 @@ def build_html():
 
     readings, battery_reading, sensor_batteries = device_readings(now)
     battery_icons = {
-        key: sensor_battery_icon(label, sensor_batteries.get(key, (None, None)), vertical=key != "outdoor")
+        key: sensor_battery_icon(label, sensor_batteries.get(key, (None, None)))
         for key, label in (("outdoor", "Balkon"), ("living", "Salon"),
                            ("bedroom", "Sypialnia"), ("child", "Pokój dziecka"))
     }

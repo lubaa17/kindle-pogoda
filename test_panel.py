@@ -248,7 +248,7 @@ if "--precipitation-preview" in sys.argv:
    const roomBatteriesFit = roomBatteries.length === 3 && roomBatteries.every(icon => {
      const battery = icon.getBoundingClientRect();
      const room = icon.previousElementSibling.getBoundingClientRect();
-     return battery.height > battery.width && battery.left > room.right
+     return battery.width > battery.height && battery.left > room.right
        && battery.top >= room.top && battery.bottom <= room.bottom;
    });
    document.querySelector('.mzk').remove();
