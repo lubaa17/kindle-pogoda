@@ -116,6 +116,20 @@ class ReleaseTests(unittest.TestCase):
         with patch.dict("os.environ", {"KINDLE_REFRESH_MINUTES_UTC": "17"}):
             self.assertEqual(next_update(start).astimezone(TZ), start.replace(hour=11, minute=17))
 
+    def test_display_hour_departure_window(self):
+        from transit import departure_window_start
+
+        with patch.dict("os.environ", {"KINDLE_HOURLY_DISPLAY": "1"}):
+            winter = dt.datetime(2026, 12, 3, 11, 50, tzinfo=TZ)
+            self.assertEqual(departure_window_start(winter), winter.replace(hour=12, minute=0))
+            self.assertEqual(next_update(departure_window_start(winter)).astimezone(TZ),
+                             winter.replace(hour=13, minute=0))
+            summer = dt.datetime(2026, 7, 3, 23, 50, tzinfo=TZ)
+            midnight = summer.replace(hour=0, minute=0) + dt.timedelta(days=1)
+            self.assertEqual(departure_window_start(summer), midnight)
+            self.assertEqual(next_update(midnight).astimezone(TZ), midnight.replace(hour=1))
+            self.assertEqual(next_update(midnight.replace(hour=1)).astimezone(TZ), midnight.replace(hour=7))
+
     def test_device_validation(self):
         from weather_station import sensor_battery_icon
 

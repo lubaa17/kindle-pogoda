@@ -73,7 +73,20 @@ def day_index(day):
     return 2 if day.weekday() == 6 or public_holiday(day) else 1 if day.weekday() == 5 else 0
 
 
+def hourly_display():
+    return os.getenv("KINDLE_HOURLY_DISPLAY") == "1"
+
+
+def departure_window_start(now):
+    if hourly_display() and now.minute >= 50:
+        utc = now.astimezone(timezone.utc)
+        return (utc.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)).astimezone(now.tzinfo)
+    return now
+
+
 def refresh_minutes():
+    if hourly_display():
+        return (0,)
     try:
         minutes = tuple(sorted({int(value) for value in os.getenv("KINDLE_REFRESH_MINUTES_UTC", "25,55").split(",")}))
         if minutes and 0 <= minutes[0] <= minutes[-1] < 60:
@@ -86,8 +99,9 @@ def refresh_minutes():
 def next_update(now):
     utc = now.astimezone(timezone.utc)
     midnight = datetime.combine(utc.date(), time(), timezone.utc)
+    hours = range(5, 24) if hourly_display() else range(4, 23)
     return next(midnight + timedelta(days=d, hours=h, minutes=m)
-                for d in (0, 1) for h in range(4, 23) for m in refresh_minutes()
+                for d in (0, 1) for h in hours for m in refresh_minutes()
                 if midnight + timedelta(days=d, hours=h, minutes=m) > utc)
 
 
@@ -256,6 +270,7 @@ def recent_notices(now):
 
 
 def departure_board(now):
+    now = departure_window_start(now)
     end = next_update(now)
     current = now.astimezone(timezone.utc)
     minutes = refresh_minutes()

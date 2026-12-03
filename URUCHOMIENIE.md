@@ -78,8 +78,9 @@ Użyj osobnego prywatnego repozytorium na obraz, bez pliku sesji Tuya.
 Skopiuj `deploy/private-weather.yml` do `.github/workflows/private-weather.yml`
 na jego domyślnej gałęzi. W ustawieniach Actions tego repozytorium ustaw
 `TUYA_STATE_REPO` i `TUYA_STATE_PAT` na istniejący magazyn sesji i jego
-token zapisu. Workflow działa godzinowo w skonfigurowanym przedziale UTC
-i zapisuje aktualny `weather.png` wyłącznie w repozytorium prywatnym.
+token zapisu. Workflow startuje o :50 od 04:50 do 22:50 UTC i zapisuje `weather.png`
+wyłącznie w repozytorium prywatnym. Obraz jest przeznaczony na następną
+pełną godzinę. MZK pokazuje odjazdy od pełnej godziny planowanego wyświetlenia.
 Pierwsze uruchomienie można wykonać z zakładki Actions. Po zapisaniu obrazu
 da się go otworzyć na GitHubie po zalogowaniu.
 
@@ -89,7 +90,18 @@ dla skryptu pobierania. W istniejącym mechanizmie odświeżania wywołaj
 `sh fetch-kindle-weather.sh właściciel/repo plik_tokenu ścieżka_do_weather.png`
 i wyświetl pobrany plik. Skrypt wymaga powłoki, `curl` i podstawowych
 narzędzi systemowych. Przy błędzie pozostawia poprzedni obraz.
-Wywołanie na konkretnym Kindle i jego timer wymagają weryfikacji na urządzeniu.
+Aby odświeżać ekran o pełnej godzinie, zaplanuj jedno uruchomienie na :59
+w godzinach publikacji (04:59–22:59 UTC) i wywołaj:
+
+```sh
+sh refresh-kindle-on-hour.sh właściciel/repo plik_tokenu ścieżka_do_weather.png program_wyświetlający
+```
+
+Skrypt pobiera plik raz, po pobraniu czeka do :00 i przekazuje nowy obraz
+lokalnemu programowi wyświetlającemu. Przy braku sieci, niezmienionym obrazie
+lub niedotrzymaniu czasu zachowuje poprzedni ekran do kolejnego cyklu.
+Zadanie musi wystartować ze sprawnym Wi-Fi. Obsługa wybudzenia, Wi-Fi,
+zegara i właściwy program wyświetlający wymagają sprawdzenia na WP63GW.
 
 ### Wskazania temperatury i wilgotności w pokojach
 
