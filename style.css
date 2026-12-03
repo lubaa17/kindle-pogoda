@@ -225,8 +225,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
     --shine: #fafafa;
     --face: #e6e6e6;
     --foot: #ccc;
-    background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABSUlEQVR4nF2T4XKDMAyDPzmE9v2fdhsk2o/KXW/cwQFRZFlWBAxgAdO2ASQJ2Pk0cAA/wAQ2MCTdgBRQSTJQvK6yfTeX7SZdwLC9gSnJ2J7ZOGwP2wNQiNR31kjBYfvZgGlbUbGBK1Kvj2ojSlYwpJArLxv4sr1tH8DV/yWVpAXc3WIKTkko/dEyP0y8bU9JVzadIdxRhSRX5BZwSEKSM42RyrZdf7w4kyvyqAYE3ITb9rJ9SlqSrhAfaWfbflTmSxsj6buNSiVsK2tl+5Z0pIVVkeq43j6sGNtEZ6tK5RFsyfYjC9bLAKJgBHynecV9JFXaeE9hBtxGvc2LuiMt3J/JtX11AjumAlbMatl9RhyVO0QXUGqpHd9MYWfzTxTMpHBE1fdnbioZP6LkCAm2z6w9ghv/ClUHSAlNB2UBZ47sMxPqqbSKDYxfE3wvTlKIMKgAAAAASUVORK5CYII="),
-        linear-gradient(158deg, var(--shine), var(--face) 52%, var(--foot));
+    background-image: linear-gradient(165deg, var(--shine), var(--face) 19%, var(--face) 84%, var(--foot));
 }
 .dcol { --shine: #fff; --face: #fff; --foot: #f5f5f5; }
 .dcol.sat { --shine: #ddd; --face: #ccc; --foot: #bbb; }
@@ -237,3 +236,6 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
     --face: #222;
     --foot: #111;
 }
+
+.mzk-stop, .mzk-notice { --shine: #eee; --face: #ddd; --foot: #ccc; }
+.dcol, .hbox, .det, .astro-clock, .mzk-trip { font-variant-numeric: tabular-nums; }

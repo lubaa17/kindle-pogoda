@@ -517,7 +517,7 @@ def build_html():
     tmin_h, tmax_h = (min(valid),max(valid)) if valid else (0,0)
     span_h = max(1,tmax_h-tmin_h)
     xs = [int(28 + i * 55.75) for i in range(5)]
-    ys = [40 - int(((ht - tmin_h) / span_h) * 16) if ht is not None else 44 for ht in h_temps]
+    ys = [49 - int(((ht - tmin_h) / span_h) * 27) if ht is not None else 44 for ht in h_temps]
 
     bars_html = ""
     for i in range(5):
@@ -663,7 +663,7 @@ def build_html():
         <div class="days">{days_html}</div>
       </div>
       <div class="right-col">
-        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><defs><linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#888" stop-opacity="0.72"/><stop offset="100%" stop-color="#E4E4E4" stop-opacity="0.1"/></linearGradient></defs><polygon points="{poly_str}" fill="url(#gT)"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
+        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><polygon points="{poly_str}" fill="#bbb"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
         <div class="moon-section">
           <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
           <div class="moon-bar" aria-label="Wschód, zachód i czas Księżyca nad horyzontem">
