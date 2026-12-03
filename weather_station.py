@@ -121,7 +121,12 @@ def render_events(events, now=None):
     ranked=sorted(events,key=lambda e:-event_kind(str(e[0]))[2]); name=ranked[0][0]; detail=event_detail(ranked[0], now)
     kind,_,_=event_kind(name)
     state=event_state(ranked[0], now)
-    out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+html_lib.escape(detail)+'</span></div></div>'
+    # Keep the countdown prominent for every primary event, including source captions.
+    detail_html = re.sub(
+        r"\b(?:pozostało|pozostały|pozostała|poz\.|koniec za)\s+\d+(?:\s*(?:godz\.|min\.?|[hm]))?(?:\s+\d+\s*(?:min\.?|m))?",
+        r"<strong>\g<0></strong>", html_lib.escape(detail), flags=re.IGNORECASE,
+    )
+    out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+detail_html+'</span></div></div>'
     groups = {}
     for event in ranked[1:]:
         kind, label, _ = event_kind(event[0])
