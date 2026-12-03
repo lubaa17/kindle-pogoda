@@ -305,8 +305,8 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 | Astronomia | Fazy i pełnie, koniunkcje, lokalne okna NLC, bieżący i prognozowany Kp, geometryczne zakrycia planet podczas widocznych zbliżeń, widoczne przeloty ISS z TLE, obliczane zaćmienia oraz opozycje i tranzyty, sześć rojów wg IMO 2026/27 | Komety, niezależne testy zakryć, OVATION i parametry wiatru słonecznego, niezależna kalibracja efemeryd, widok Krwawego Księżyca, odświeżenie IMO po 2027 |
 | Dni i imieniny | Wielkanoc i święta ruchome, daty komercyjne, zmiana pór roku, 366 dat z dwiema etykietami | Pełna odmiana językowa nowych imion. Na nowych datach zapis mianownikowy. |
 | MZK | Oficjalny indeks i PDF, wybór po dacie, odjazdy planowe w cyklu, nocny cykl linii N, przegląd RSS komunikatów | Listopadowy rozkład 21 omówiono w sekcji RC3. RSS sygnalizuje zmiany, ale same komunikaty opisowe nie przeliczają rozkładu. Godziny rozkładu opartego na czasach przejazdu są przybliżeniem zgodnie z treścią PDF. |
-| Tuya i bateria | Adapter pliku albo prywatnego HTTPS oraz kolektor Home Assistant, kontrola wieku, fallback | Modele czujników, konfiguracja i testy fizyczne czterech sztuk, rzeczywisty odczyt na WP63GW i przekazanie do renderera |
-| Utrzymanie | Bez płatnych interfejsów i zakupionych usług. Publiczne dane i GitHub Actions dla publicznego repozytorium. | Darmowa ścieżka dla danych urządzeń zakłada dostępny lokalny host lub istniejący prywatny endpoint. |
+| Tuya i bateria | Cztery czujniki w Smart Life, prywatny kolektor Device Sharing SDK, weryfikacja czasu, ikona Wi-Fi dla ostatniego raportu o niepotwierdzonym wieku, alarmy baterii 10% i 3%, adapter lokalny lub HTTPS dla baterii Kindle | Podłączenie skryptu pobierania na WP63GW i rzeczywisty odczyt baterii Kindle |
+| Utrzymanie | Dane publiczne i GitHub Actions. Obraz z Tuya zapisuje się w osobnym prywatnym repozytorium. | Czas pracy prywatnego workflow podlega limitom konta GitHub. |
 
 ### Pochodzenie danych i informacje bezpieczeństwa
 
@@ -321,7 +321,7 @@ Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/
 - Komety: publiczny katalog elementów MPC w formacie XEphem. Etykieta pokazuje szacowaną jasność, kierunek i lokalne okno przy wysokości co najmniej 15° i Słońcu co najmniej 12° pod horyzontem. Próg 8 mag ogranicza wynik do jaśniejszych obiektów. Obserwacja zależy od warunków i rozmiaru kątowego komety. https://minorplanetcenter.net/iau/Ephemerides/Comets/
 - OVATION: przy sygnale zorzy dziennik zapisuje świeży indeks najbliższej komórki modelu NOAA. Dane mają osobny znacznik czasu; indeks nie jest szansą obserwacji ze Strzemięcina. Wiatr słoneczny pozostaje otwarty. https://services.swpc.noaa.gov/json/
 - MZK: śledzenie oficjalnych komunikatów może uzupełnić indeks o datowany PDF, jeżeli format daje się zweryfikować i istnieje określony horyzont ważności komunikatu. Rozkład indeksowany przez miasto ma pierwszeństwo dla tej samej daty. Komunikaty tekstowe sygnalizujemy na pasku. PDF listopadowej linii 21 był obrazem. Pasek skraca listę tylko wtedy, gdy czcionka i liczba kursów powodują przekroczenie dostępnej wysokości. Pokazuje liczbę pominiętych kursów.
-- Test sprzętowy Tuya oraz WP63GW pozostaje zależny od dostarczenia urządzeń.
+- Cztery fizyczne czujniki odczytano przez prywatny workflow. Wdrożenie i test na fizycznym Kindle WP63GW są otwarte.
 
 ### RC3 — rozkład 21, kierunkowe wyłączenia przystanków i dane NOAA
 

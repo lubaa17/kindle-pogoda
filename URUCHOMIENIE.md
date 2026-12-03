@@ -91,6 +91,17 @@ i wyświetl pobrany plik. Skrypt wymaga powłoki, `curl` i podstawowych
 narzędzi systemowych. Przy błędzie pozostawia poprzedni obraz.
 Wywołanie na konkretnym Kindle i jego timer wymagają weryfikacji na urządzeniu.
 
+### Wskazania temperatury i wilgotności w pokojach
+
+Szare etykiety sygnalizują odczyty poza zakresem komfortu: salon 20–26°C,
+sypialnie 18–23°C, wilgotność poniżej 30% lub od 60%. To progi prezentacji
+panelu. Dla pokoju dziecka po ustawieniu zmiennej środowiskowej
+`KINDLE_CHILD_BIRTH_DATE` (format ISO) panel od dnia narodzin do pierwszych
+urodzin stosuje zakres 16–20°C dla snu niemowlęcia. Potem wraca do domyślnego
+profilu sypialni. Kafelki pozostałych pomieszczeń korzystają ze swoich progów.
+[Temperatura podczas snu niemowlęcia – NHS](https://family.kentcht.nhs.uk/baby/you-and-your-baby-birth-to-1-year/sleep-for-you-and-your-baby/)
+[Wilgotność pomieszczeń – EPA](https://www.epa.gov/mold/mold-course-chapter-2)
+
 ### Ostrzeżenia meteorologiczne IMGW
 
 Panel pobiera publiczny kanał ostrzeżeń meteorologicznych i wybiera komunikaty

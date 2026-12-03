@@ -14,6 +14,7 @@ from device_readings import device_readings
 from imgw_warnings import fetch_warnings
 from transit import departure_board
 from warning_icons import warning_icon
+from room_comfort import room_alerts
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
 from data_providers import (
@@ -607,6 +608,8 @@ def build_html():
     s_t, s_h = room("living", DEFAULT_SALON)
     sy_t, sy_h = room("bedroom", DEFAULT_SYPIALNIA)
     dz_t, dz_h = room("child", DEFAULT_DZIECKO)
+    alerts = {key: room_alerts(key, readings.get(key, (None, None)), now.date())
+              for key in ("living", "bedroom", "child")}
 
     dni_f = ("Poniedziałek", "Wtorek", "Środa", "Czwartek", "Piątek", "Sobota", "Niedziela")
     mies = ("", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
@@ -642,8 +645,8 @@ def build_html():
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
-          <div>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></div>
-          <div class="biomet-row">{bio_ico} Biomet: <b>{bio_txt}</b> (szac.) {dew_label}</div>{weather_details}{allergy_html}
+          <div class="air-biomet"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
+          <span>{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</span>{dew_label}</div>{weather_details}{allergy_html}
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
@@ -663,9 +666,9 @@ def build_html():
           </div>
         </div>
         <div class="rooms"{rooms_size}>
-          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon{snapshot_label.get("living", "")}</div><b>{s_t} / {s_h}</b></div>
-          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia{snapshot_label.get("bedroom", "")}</div><b>{sy_t} / {sy_h}</b></div>
-          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka{snapshot_label.get("child", "")}</div><b>{dz_t} / {dz_h}</b></div>
+          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon{snapshot_label.get("living", "")}</div>{alerts["living"]}<b>{s_t} / {s_h}</b></div>
+          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia{snapshot_label.get("bedroom", "")}</div>{alerts["bedroom"]}<b>{sy_t} / {sy_h}</b></div>
+          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka{snapshot_label.get("child", "")}</div>{alerts["child"]}<b>{dz_t} / {dz_h}</b></div>
           <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>
@@ -757,12 +760,19 @@ def build_html():
           const box = ring.getBoundingClientRect();
           const range = document.createRange();
           const rows = [...document.querySelectorAll('.det > div, .weather-notices')];
-          const overlaps = rows.some(row => {{
+          const overlaps = row => {{
             range.selectNodeContents(row);
             return [...range.getClientRects()].some(r =>
               r.width && r.top < box.bottom && r.bottom > box.top && r.right > box.left - 4);
-          }});
-          ring.classList.toggle('ring-visible', !overlaps);
+          }};
+          const air = document.querySelector('.air-biomet');
+          if (air && overlaps(air)) {{
+            const available = box.left - air.getBoundingClientRect().left - 5;
+            if (available > 0) air.style.maxWidth = `${{available}}px`;
+          }}
+          const obstructed = rows.some(overlaps);
+          if (obstructed && air) air.style.removeProperty('max-width');
+          ring.classList.toggle('ring-visible', !obstructed);
         }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;

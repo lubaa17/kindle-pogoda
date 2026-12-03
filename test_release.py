@@ -15,6 +15,17 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_room_comfort_uses_child_profile_only_during_first_year(self):
+        from room_comfort import comfort_flags
+
+        birthday = dt.date(2027, 3, 3)
+        first_year = dt.date(2028, 3, 2)
+        self.assertEqual(comfort_flags("child", 21, 60, first_year, birthday),
+                         [("hot", "Ciepło do snu"), ("wet", "Za wilgotno")])
+        self.assertEqual(comfort_flags("bedroom", 21, 50, first_year, birthday), [])
+        self.assertEqual(comfort_flags("child", 21, 50, dt.date(2028, 3, 3), birthday), [])
+        self.assertEqual(comfort_flags("child", 21, 50, dt.date(2027, 2, 20), birthday), [])
+
     def test_daily_forecast_uses_matching_local_dates(self):
         from data_providers import blank, fill_daily
 
