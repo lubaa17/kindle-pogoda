@@ -338,13 +338,20 @@ def render_warnings(warnings, now):
     notices = []
     for warning in warnings[:2]:
         active = warning.start <= now
-        moment = (warning.end if active else warning.start).astimezone(now.tzinfo)
-        deadline = moment.strftime("%H:%M" if moment.date() == now.date() else "%d.%m %H:%M")
+        if active and warning.end.year == 9999:
+            validity = "do odwołania"
+        else:
+            moment = (warning.end if active else warning.start).astimezone(now.tzinfo)
+            deadline = moment.strftime("%H:%M" if moment.date() == now.date() else "%d.%m %H:%M")
+            validity = f'{"do" if active else "od"} <strong>{deadline}</strong>'
         name = html_lib.escape(warning.name)
+        if warning.area:
+            area = html_lib.escape(warning.area)
+            name = f"{area} · {name[:1].lower() + name[1:]}" if len(warnings) == 1 else f"{name} · {area}"
+        badge = f'<b class="notice-degree">{warning.degree}</b>' if warning.degree else ""
         notices.append(f'<span class="weather-notice degree-{warning.degree}" title="{name}">'
                        f'{warning_icon(warning.name)}<span class="notice-name">{name}</span>'
-                       f'<b class="notice-degree">{warning.degree}</b>'
-                       f'<span>{"do" if active else "od"} <strong>{deadline}</strong></span></span>')
+                       f'{badge}<span>{validity}</span></span>')
     more = f'<b class="notice-more">+{len(warnings)-2}</b>' if len(warnings) > 2 else ""
     strip = ('<div class="weather-notices" aria-label="Ostrzeżenia IMGW-PIB">'
              f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}{more}</div>')

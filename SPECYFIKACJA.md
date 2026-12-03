@@ -358,3 +358,7 @@ Komunikat pojawia się maksymalnie 60 minut przed początkiem dogodnego okna. Pr
 - Pastylka MZK z jednym lub dwoma odjazdami centruje tytuł i powiększa odjazdy, jeśli mieszczą się pełne etykiety. Przy większej liczbie kursów lub ciasnym układzie pozostaje standardowa wielkość tekstu.
 
 W prognozie siedmiodniowej szare tło przysługuje wyłącznie sobocie i niedzieli według daty lokalnej kafelka. Święto ustawowo wolne od pracy dostaje niezależną cienką obwódkę, także gdy przypada w weekend. Zwykła niedziela ma jedynie szare tło.
+
+### ALFA — komunikaty hydrologiczne dla Grudziądza
+
+W istniejącym pasku IMGW stacja pokazuje także informacje z oficjalnego kanału warningshydro. Podpis „Dolina Dolnej Wisły” dotyczy kujawsko-pomorskiej części odcinka Wisły od Torunia do Tczewa. Filtr sprawdza kod rzeki R_G_KP_2_C lub dokładną nazwę odcinka w opisie obszaru. Komunikat bez stopnia ma sam opis i termin ważności. Komunikaty stopniowane mają pierwszeństwo.

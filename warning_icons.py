@@ -9,6 +9,8 @@ CLOUD = "M11 18a2.4 2.4 0 0 1 .8-4.7 4.2 4.2 0 0 1 7.6.1 2.4 2.4 0 0 1 .9 4.6Z"
 FLAKE = "M16 12v8m-3.5-6 7 4m0-4-7 4"
 RAIN = "M11 20l-2 4m7-4-2 4m7-4-2 4"
 SHAPES = {
+    "susza hydrologiczna": "M16 11v9m-3-3 3 3 3-3M8 24q2-2 4 0t4 0t4 0t4 0",
+    "stanow wody": "M16 20v-9m-3 3 3-3 3 3M8 24q2-2 4 0t4 0t4 0t4 0",
     "upal": THERMOMETER + "M17 18h6m-3-3v6",
     "silny mroz": THERMOMETER + "M17 18h6",
     "silny wiatr": "M11 13v12m-2 0h4m-2-10.5 13 3-1 3.4-12-1.3Zm5 1.2-.5 4m4.5-3-.6 3.6",

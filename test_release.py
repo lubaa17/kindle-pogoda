@@ -96,6 +96,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('aria-label="Burze"', hero)
         self.assertEqual(render_warnings([], now), ("", ""))
 
+    def test_hydro_scope_and_open_ended_notice(self):
+        from imgw_warnings import select_hydro
+        from weather_station import render_warnings
+        area = {"wojewodztwo": "kujawsko-pomorskie", "kod_zlewni": ["R_G_KP_2_C"]}
+        row = {"obszary": [area], "zdarzenie": "Susza hydrologiczna", "stopień": "-1",
+               "data_od": "2026-07-01 10:00:00", "data_do": "9999-12-31 23:59:59"}
+        now = dt.datetime(2026, 12, 3, 12, tzinfo=TZ)
+        other = dict(area, kod_zlewni=["R_G_KP_2_B"], opis="kujawsko-pomorskie, Wisła od Włocławka do Torunia (rz)")
+        local = dict(area, kod_zlewni=[], opis="kujawsko-pomorskie, Wisła od Torunia do Tczewa (zl), wezbranie")
+        self.assertFalse(select_hydro([dict(row, obszary=[other]), dict(row, data_do="2026-12-02 18:00")], now))
+        found = select_hydro([row, dict(row, obszary=[local])], now)
+        self.assertEqual(len(found), 1)
+        strip, _ = render_warnings(list(found), now)
+        self.assertIn("Dolina Dolnej Wisły · susza hydrologiczna", strip)
+        self.assertIn("do odwołania", strip)
+        self.assertNotIn("notice-degree", strip)
+
     def test_calendar(self):
         start = dt.date(2024, 1, 1)
         for i in range(366):
