@@ -52,7 +52,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); background: #E0E0E0; border-radius: 12px; height: 248px; max-height: 100%; min-height: 0; align-self: end; border: 1px solid #BDBDBD; overflow: hidden; }
 .rcell { padding: 8px 6px; border: 0.5px solid #BDBDBD; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; }
 .rtitle { font-size: 13px; color: #222; }
-.tuya-snapshot { font-size: 8px; white-space: nowrap; font-weight: normal; }
+.tuya-snapshot { width: 13px; height: 11px; margin-left: 4px; vertical-align: baseline; }
 .rcell b { font-size: 15.5px; white-space: nowrap; }
 .rcell b:has(.humidity-drop) { font-size: 14px; }
 .humidity-value { white-space: nowrap; }

@@ -32,8 +32,8 @@ Czujniki pozostają na koncie Smart Life. Kolektor dopasowuje nazwy urządzeń:
 `Balkon`, `Salon`, `Sypialnia`, `Sypialnia dziecka`. Korzysta wyłącznie
 z pomiarów temperatury i wilgotności, statusu baterii i czasu aktualizacji
 statusu urządzenia. Gdy API nie podaje czasu konkretnego pomiaru, stacja może
-użyć ostatniej wartości zwróconej przez chmurę dla czujnika online. Dopisek
-„ostatni z Tuya” oznacza, że dokładny czas pomiaru jest niepotwierdzony.
+użyć ostatniej wartości zwróconej przez chmurę dla czujnika online. Mała ikona
+Wi-Fi oznacza, że dokładny czas pomiaru jest niepotwierdzony.
 Znany pomiar starszy niż 2 godziny nadal jest pomijany.
 
 Jeśli czujnik zgłasza procent baterii, panel pokazuje lekko wypełnioną ikonę

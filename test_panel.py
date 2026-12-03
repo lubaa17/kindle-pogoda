@@ -46,7 +46,8 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
   s.device_readings = lambda n, **kwargs: ({"outdoor": (temp, 99), "living": (27.2, 66),
                                 "bedroom": (25.2, 48), "child": (15, 27)}, 8,
                                 {"outdoor": (10, None), "living": (3, None),
-                                 "bedroom": (None, "low"), "child": (0, None)}, set())
+                                 "bedroom": (None, "low"), "child": (0, None)},
+                                {"outdoor", "living", "child"})
   def departures(n):
    def trip(minutes,line,direction):
     return n + datetime.timedelta(minutes=minutes), line, direction
@@ -277,6 +278,8 @@ if "--precipitation-preview" in sys.argv:
  assert layout["temperaturesFit"] and layout["badgesClean"] and not layout["badgesOverlap"], layout
  assert layout["hasTwoRows"] and layout["headerFits"], layout
  assert layout["roomBatteriesFit"], layout
+ assert len(soup.select(".desc-big > .tuya-snapshot")) == 1
+ assert len(soup.select(".rtitle > .tuya-snapshot")) == 2
  assert len(soup.select(".astro-clock strong")) == 8
  assert soup.select_one(".zretro strong").get_text() == "Retrogradacja"
  assert soup.select_one(".zretro span").get_text() == "Merkury, Wenus, Mars"

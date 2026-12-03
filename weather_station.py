@@ -428,10 +428,14 @@ def build_html():
     daily = w.get("daily", {})
 
     readings, battery_reading, sensor_batteries, cloud_only = device_readings(now, with_cloud_status=True)
-    snapshot_label = {
-        role: ' <small class="tuya-snapshot" title="Czas pomiaru niepotwierdzony">ostatni z Tuya</small>'
-        for role in cloud_only
-    }
+    cloud_icon = (
+        '<svg class="tuya-snapshot" role="img" aria-label="Ostatni odczyt Tuya, czas pomiaru niepotwierdzony"'
+        ' viewBox="0 0 16 13"><title>Ostatni odczyt Tuya, czas pomiaru niepotwierdzony</title>'
+        '<path d="M1 4a11 11 0 0 1 14 0M3.3 6.7a7.3 7.3 0 0 1 9.4 0M5.7 9.4a3.5 3.5 0 0 1 4.6 0"'
+        ' fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
+        '<circle cx="8" cy="12" r="1" fill="currentColor"/></svg>'
+    )
+    snapshot_label = dict.fromkeys(cloud_only, cloud_icon)
     battery_icons = {
         key: sensor_battery_icon(label, sensor_batteries.get(key, (None, None)))
         for key, label in (("outdoor", "Balkon"), ("living", "Salon"),
