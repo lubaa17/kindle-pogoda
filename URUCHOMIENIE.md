@@ -31,7 +31,10 @@ Odczyt baterii wymaga dostępnej encji albo mechanizmu odczytu na Kindle. Gotowy
 Czujniki pozostają na koncie Smart Life. Kolektor dopasowuje nazwy urządzeń:
 `Balkon`, `Salon`, `Sypialnia`, `Sypialnia dziecka`. Korzysta wyłącznie
 z pomiarów temperatury i wilgotności, statusu baterii i czasu aktualizacji
-statusu urządzenia. Status nie daje osobnych znaczników czasu dla każdego odczytu.
+statusu urządzenia. Gdy API nie podaje czasu konkretnego pomiaru, stacja może
+użyć ostatniej wartości zwróconej przez chmurę dla czujnika online. Dopisek
+„ostatni z Tuya” oznacza, że dokładny czas pomiaru jest niepotwierdzony.
+Znany pomiar starszy niż 2 godziny nadal jest pomijany.
 
 Jeśli czujnik zgłasza procent baterii, panel pokazuje lekko wypełnioną ikonę
 przy poziomie od ponad 3% do 10%, a od 0% do 3% włącznie pokazuje baterię
@@ -68,6 +71,25 @@ Po jednorazowej konfiguracji laptop może być wyłączony. Tuya odświeża sesj
 w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
 Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 `TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
+
+### Automatyczne pobieranie prywatnego obrazu
+
+Użyj osobnego prywatnego repozytorium na obraz, bez pliku sesji Tuya.
+Skopiuj `deploy/private-weather.yml` do `.github/workflows/private-weather.yml`
+na jego domyślnej gałęzi. W ustawieniach Actions tego repozytorium ustaw
+`TUYA_STATE_REPO` i `TUYA_STATE_PAT` na istniejący magazyn sesji i jego
+token zapisu. Workflow działa godzinowo w skonfigurowanym przedziale UTC
+i zapisuje aktualny `weather.png` wyłącznie w repozytorium prywatnym.
+Pierwsze uruchomienie można wykonać z zakładki Actions. Po zapisaniu obrazu
+da się go otworzyć na GitHubie po zalogowaniu.
+
+Kindle potrzebuje osobnego tokenu GitHub z prawem **Contents: Read-only**
+tylko do repozytorium z obrazem. Umieść token w lokalnym pliku dostępnym
+dla skryptu pobierania. W istniejącym mechanizmie odświeżania wywołaj
+`sh fetch-kindle-weather.sh właściciel/repo plik_tokenu ścieżka_do_weather.png`
+i wyświetl pobrany plik. Skrypt wymaga powłoki, `curl` i podstawowych
+narzędzi systemowych. Przy błędzie pozostawia poprzedni obraz.
+Wywołanie na konkretnym Kindle i jego timer wymagają weryfikacji na urządzeniu.
 
 ### Ostrzeżenia meteorologiczne IMGW
 

@@ -427,7 +427,11 @@ def build_html():
     hourly = w.get("hourly", {})
     daily = w.get("daily", {})
 
-    readings, battery_reading, sensor_batteries = device_readings(now)
+    readings, battery_reading, sensor_batteries, cloud_only = device_readings(now, with_cloud_status=True)
+    snapshot_label = {
+        role: ' <small class="tuya-snapshot" title="Czas pomiaru niepotwierdzony">ostatni z Tuya</small>'
+        for role in cloud_only
+    }
     battery_icons = {
         key: sensor_battery_icon(label, sensor_batteries.get(key, (None, None)))
         for key, label in (("outdoor", "Balkon"), ("living", "Salon"),
@@ -448,7 +452,7 @@ def build_html():
 
     aq_lbl, pm25, pollen, biomet = fetch_air_pollen_biomet(press, p_prev, wind, wmo)
     if outdoor is not None:
-        w["temperature_source"] = "Tuya"
+        w["temperature_source"] = "Tuya ostatni raport" if "outdoor" in cloud_only else "Tuya"
     print(f"Pogoda: {w.get('source')}, temperatura: {w.get('temperature_source')}, powietrze: {aq_lbl}, PM2.5: {pm25}")
     air_text = "Brak danych" if pm25 is None else next((label for limit,label in [(13,"Bardzo czyste"),(35,"Czyste"),(55,"Umiarkowane"),(75,"Zanieczyszczone"),(110,"Silnie zanieczyszczone")] if pm25 <= limit), "Bardzo silnie zanieczyszczone")
     bio_txt, _ = biomet
@@ -627,7 +631,7 @@ def build_html():
     <div class="main">
       <div class="left-col">
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in (95,96,99) else ''}">{weather_svg(wmo, t_now, 192)}{battery_icons["outdoor"]}{hero_warning}</div></div>
-        <div class="desc-big">{desc_pl}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
+        <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
         <div class="det">{overview_ring}
           <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
@@ -655,9 +659,9 @@ def build_html():
           </div>
         </div>
         <div class="rooms"{rooms_size}>
-          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon</div><b>{s_t} / {s_h}</b></div>
-          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia</div><b>{sy_t} / {sy_h}</b></div>
-          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka</div><b>{dz_t} / {dz_h}</b></div>
+          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon{snapshot_label.get("living", "")}</div><b>{s_t} / {s_h}</b></div>
+          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia{snapshot_label.get("bedroom", "")}</div><b>{sy_t} / {sy_h}</b></div>
+          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka{snapshot_label.get("child", "")}</div><b>{dz_t} / {dz_h}</b></div>
           <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>

@@ -43,10 +43,10 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
     Warning("Burze", 2, n - datetime.timedelta(hours=1), n + datetime.timedelta(hours=3)),
     Warning("Silny wiatr", 1, n + datetime.timedelta(hours=1), n + datetime.timedelta(hours=6)),
   ]
-  s.device_readings = lambda n: ({"outdoor": (temp, 99), "living": (27.2, 66),
+  s.device_readings = lambda n, **kwargs: ({"outdoor": (temp, 99), "living": (27.2, 66),
                                 "bedroom": (25.2, 48), "child": (15, 27)}, 8,
                                 {"outdoor": (10, None), "living": (3, None),
-                                 "bedroom": (None, "low"), "child": (0, None)})
+                                 "bedroom": (None, "low"), "child": (0, None)}, set())
   def departures(n):
    def trip(minutes,line,direction):
     return n + datetime.timedelta(minutes=minutes), line, direction

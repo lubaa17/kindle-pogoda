@@ -75,6 +75,7 @@ def met_to_wmo(sym):
 CURRENT = ('temperature_2m','relative_humidity_2m','apparent_temperature','weather_code','pressure_msl','wind_speed_10m','wind_direction_10m')
 HOURLY = ('temperature_2m','weather_code','precipitation','precipitation_probability','pressure_msl','cloud_cover','visibility','uv_index','dew_point_2m')
 DAILY = ('weather_code','temperature_2m_max','temperature_2m_min','sunrise','sunset','precipitation_sum','precipitation_probability_max')
+FORECAST_FIELDS = tuple(field for field in DAILY if field not in ('sunrise', 'sunset'))
 
 RAIN_CODES = (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82)
 SNOW_CODES = (71, 73, 75, 77, 85, 86)
@@ -127,16 +128,29 @@ def month_conditions(today, codes_by_date):
                  for i, count in enumerate(counts)), estimated_days
 
 
-def fetch_month_conditions(today):
+def fetch_daily_forecast(today, *, monthly=True):
     try:
-        data = get_json('https://api.open-meteo.com/v1/forecast', params={
+        return get_json('https://api.open-meteo.com/v1/forecast', params={
             'latitude': LAT, 'longitude': LON, 'timezone': TIMEZONE,
-            'daily': 'weather_code', 'past_days': today.day - 1, 'forecast_days': MONTH_FORECAST_DAYS,
+            'daily': ','.join(FORECAST_FIELDS),
+            'past_days': today.day - 1 if monthly else 0,
+            'forecast_days': MONTH_FORECAST_DAYS if monthly else 7,
         })['daily']
-        return month_conditions(today, dict(zip(data['time'], data['weather_code'], strict=True)))
     except (requests.RequestException, KeyError, TypeError, ValueError) as e:
-        print(f'Przegląd miesiąca: {e}')
-        return None
+        print(f'Prognoza dzienna Open-Meteo: {e}')
+        return {}
+
+
+def fill_daily(target, source, today, *, replace=False):
+    indices = {day: index for index, day in enumerate(source.get('time') or [])}
+    for offset in range(7):
+        day = (today + datetime.timedelta(days=offset)).isoformat()
+        if day not in indices:
+            continue
+        for field in FORECAST_FIELDS:
+            value = number(nth(source.get(field) or (), indices[day]))
+            if value is not None and (replace or target[field][offset] is None):
+                target[field][offset] = value
 
 
 def blank(now):
@@ -216,10 +230,10 @@ def imgw(now):
     return result
 
 CACHE=Path(os.getenv('WEATHER_CACHE','weather_cache.json'))
-def read_cache(now):
+def read_cache(now, max_age=3600):
     try:
         j=json.loads(CACHE.read_text()); age=(now-stamp(j['saved'])).total_seconds()
-        if 0<=age<=3600: return j['weather'], int(age//60)
+        if 0<=age<=max_age: return j['weather'], int(age//60)
     except (OSError,ValueError,KeyError,TypeError): pass
     return None,0
 
@@ -236,12 +250,27 @@ def fetch_weather(now):
             if candidate['current']['temperature_2m'] is None: raise ValueError('Brak temperatury modelowej')
             out=candidate; live=True; break
         except Exception as e: print(f'{provider.__name__}: {e}')
-    if live: save_cache(now,out)
-    else:
+    if not live:
         old,age=read_cache(now)
         if old:
             # Only current model values; never reuse misaligned forecast arrays.
             out['current']=old['current']; out['source']=out['temperature_source']=f"{old['source']} cache {age}m"
+    today = now.astimezone(TZ).date()
+    daily = fetch_daily_forecast(today)
+    if not daily and any(None in out['daily'][field] for field in FORECAST_FIELDS):
+        daily = fetch_daily_forecast(today, monthly=False)
+    fill_daily(out['daily'], daily, today, replace=True)
+    cached, _ = read_cache(now, max_age=24 * 3600)
+    if cached:
+        fill_daily(out['daily'], cached.get('forecast_cache', {}), today)
+    # Save the original forecast, so reusing cache cannot extend its lifetime.
+    if live and daily.get('time'):
+        out['forecast_cache'] = daily
+        save_cache(now, out)
+    elif live and not (cached and cached.get('forecast_cache')):
+        out['forecast_cache'] = {field: out['daily'][field] for field in FORECAST_FIELDS}
+        out['forecast_cache']['time'] = [(today + datetime.timedelta(days=i)).isoformat() for i in range(7)]
+        save_cache(now, out)
     out['parameter_sources']={k:out['source'] for k in CURRENT}
     try:
         for k,(v,source) in imgw(now).items():
@@ -254,7 +283,12 @@ def fetch_weather(now):
             obs.date=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC).replace(tzinfo=None)
             for k,fn in [('sunrise',obs.next_rising),('sunset',obs.next_setting)]: out['daily'][k][d]=fn(ephem.Sun()).datetime().replace(tzinfo=UTC).astimezone(TZ).isoformat()
         except Exception as e: print(f'Słońce: {e}')
-    out['month_conditions'] = fetch_month_conditions(now.astimezone(TZ).date())
+    out['month_conditions'] = month_conditions(today, dict(zip(daily.get('time') or [],
+                                                              daily.get('weather_code') or [])))
+    complete_days = sum(all(out['daily'][field][i] is not None
+                            for field in ('temperature_2m_max', 'temperature_2m_min',
+                                          'precipitation_sum', 'weather_code')) for i in range(7))
+    print(f'Prognoza dzienna: komplet danych dla {complete_days}/7 dni.')
     return out
 
 def gios_air(now):

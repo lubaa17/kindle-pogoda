@@ -218,9 +218,11 @@ def main():
         print("Zapisano sesję w prywatnym repozytorium.")
     else:
         data = collect(storage, state)
+        now = datetime.now(timezone.utc)
+        for row in data.values():
+            row["snapshot_at"] = now.isoformat()
         args.output.write_text(json.dumps(data), encoding="utf-8")
         print(f"Tuya: dostępne wartości z {len(data)}/4 czujników.")
-        now = datetime.now(timezone.utc)
         for label, field, stamp in (("temperatura", "temperature_c", "temperature_at"),
                                     ("wilgotność", "humidity_pct", "humidity_at")):
             found = [row for row in data.values() if field in row]

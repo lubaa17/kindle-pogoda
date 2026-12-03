@@ -25,7 +25,7 @@ def _fresh(row, now, maximum_age, field="measured_at"):
         return False
 
 
-def device_readings(now):
+def device_readings(now, *, with_cloud_status=False):
     url = os.getenv("DEVICE_READINGS_URL")
     path = os.getenv("DEVICE_READINGS_FILE")
     token = os.getenv("DEVICE_READINGS_TOKEN")
@@ -48,6 +48,7 @@ def device_readings(now):
         data = {}
 
     tuya_path = os.getenv("TUYA_READINGS_FILE")
+    tuya_roles = set()
     if tuya_path and Path(tuya_path).is_file():
         try:
             tuya = json.loads(Path(tuya_path).read_text(encoding="utf-8"))
@@ -56,22 +57,36 @@ def device_readings(now):
             for name in ("outdoor", "living", "bedroom", "child"):
                 if isinstance(tuya.get(name), dict):
                     data[name] = tuya[name]
+                    tuya_roles.add(name)
         except (OSError, ValueError):
             logging.warning("Odczyty Tuya niedostępne")
 
     readings = {}
     sensor_batteries = {}
+    cloud_only = set()
     for name in ("outdoor", "living", "bedroom", "child"):
         row = data.get(name)
         if isinstance(row, dict):
             maximum_age = timedelta(hours=2)
-            temperature = (_bounded(row.get("temperature_c"), -50, 65)
-                           if _fresh(row, now, maximum_age, "temperature_at") else None)
-            humidity = (_bounded(row.get("humidity_pct"), 0, 100)
-                        if _fresh(row, now, maximum_age, "humidity_at") else None)
+            recent_snapshot = (name in tuya_roles and "snapshot_at" in row
+                               and _fresh(row, now, maximum_age, "snapshot_at"))
+            climate = []
+            for value_key, date_key, low, high in (
+                ("temperature_c", "temperature_at", -50, 65),
+                ("humidity_pct", "humidity_at", 0, 100),
+            ):
+                value = _bounded(row.get(value_key), low, high)
+                if value is not None and not _fresh(row, now, maximum_age, date_key):
+                    if recent_snapshot and date_key not in row:
+                        cloud_only.add(name)
+                    else:
+                        value = None
+                climate.append(value)
+            temperature, humidity = climate
             if temperature is not None or humidity is not None:
                 readings[name] = (temperature, humidity)
-            if _fresh(row, now, timedelta(hours=12), "battery_at"):
+            if (_fresh(row, now, timedelta(hours=12), "battery_at")
+                    or (recent_snapshot and "battery_at" not in row)):
                 percent = _bounded(row.get("battery_pct"), 0, 100)
                 state = row.get("battery_state")
                 if percent is not None or state in ("low", "middle", "high"):
@@ -86,4 +101,5 @@ def device_readings(now):
             battery = _bounded(int(os.getenv("KINDLE_BAT", "")), 0, 100)
         except ValueError:
             pass
-    return readings, battery, sensor_batteries
+    result = readings, battery, sensor_batteries
+    return (*result, cloud_only) if with_cloud_status else result

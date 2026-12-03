@@ -1,0 +1,66 @@
+name: Prywatna stacja Kindle
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4-22 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: private-kindle-weather
+  cancel-in-progress: false
+
+jobs:
+  render:
+    if: github.event.repository.private && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: output
+      - uses: actions/checkout@v4
+        with:
+          repository: lubaa17/kindle-pogoda
+          ref: kindle-2.0-final
+          path: station
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: station/weather_cache.json
+          key: private-weather-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: private-weather-
+      - name: Zależności i testy
+        working-directory: station
+        run: |
+          python -m pip install -r requirements.txt tuya-device-sharing-sdk==0.2.15 cryptography
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-dejavu-core fonts-lato poppler-utils
+          python -m unittest test_lunar_conjunctions test_release
+      - name: Pobranie pomiarów Tuya
+        working-directory: station
+        env:
+          TUYA_STATE_REPO: ${{ vars.TUYA_STATE_REPO }}
+          TUYA_STATE_PAT: ${{ secrets.TUYA_STATE_PAT }}
+        run: python tuya_readings.py --output "$RUNNER_TEMP/tuya-readings.json"
+      - name: Generowanie obrazu
+        working-directory: station
+        env:
+          TUYA_READINGS_FILE: ${{ runner.temp }}/tuya-readings.json
+        run: python weather_station.py
+      - name: Zapis obrazu w prywatnym repozytorium
+        working-directory: output
+        run: |
+          cp ../station/weather.png .
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add weather.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Update private Kindle weather image"
+            git push
+          fi

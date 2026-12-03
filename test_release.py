@@ -15,6 +15,32 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_daily_forecast_uses_matching_local_dates(self):
+        from data_providers import blank, fill_daily
+
+        now = dt.datetime(2026, 12, 3, 10, tzinfo=TZ)
+        daily = blank(now)["daily"]
+        daily["temperature_2m_max"][0] = 4
+        fill_daily(daily, {"time": ["2026-12-02", "2026-12-03", "2026-12-04"],
+                           "temperature_2m_max": [12, None, 3], "precipitation_sum": [2, 0, 0.4]},
+                   now.date(), replace=True)
+        self.assertEqual(daily["temperature_2m_max"][:3], [4, 3, None])
+        self.assertEqual(daily["precipitation_sum"][:3], [0, 0.4, None])
+
+    def test_tuya_cloud_snapshot_does_not_replace_a_known_stale_measurement(self):
+        now = dt.datetime(2026, 12, 3, 10, tzinfo=TZ)
+        old = (now - dt.timedelta(hours=3)).isoformat()
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp, "tuya.json")
+            row = {"measured_at": old, "snapshot_at": now.isoformat(),
+                   "temperature_c": 24.7, "humidity_pct": 45}
+            src.write_text(json.dumps({"outdoor": row,
+                                       "living": {**row, "temperature_at": old, "humidity_at": old}}))
+            with patch.dict("os.environ", {"TUYA_READINGS_FILE": str(src)}, clear=True):
+                sensors, _, _, cloud_only = device_readings(now, with_cloud_status=True)
+        self.assertEqual(sensors, {"outdoor": (24.7, 45)})
+        self.assertEqual(cloud_only, {"outdoor"})
+
     def test_calendar_month_conditions_replace_estimate_and_ignore_next_month(self):
         from data_providers import month_conditions
         from weather_station import precipitation_overview
