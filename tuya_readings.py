@@ -1,7 +1,7 @@
 """Read the four Tuya sensors and keep rotating credentials in private GitHub storage."""
 import argparse
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from getpass import getpass
 import json
 import logging
@@ -189,6 +189,13 @@ def main():
         data = collect(storage, state)
         args.output.write_text(json.dumps(data), encoding="utf-8")
         print(f"Tuya: dostępne wartości z {len(data)}/4 czujników.")
+        now = datetime.now(timezone.utc)
+        recent = [row for row in data.values()
+                  if timedelta() <= now - datetime.fromisoformat(row["measured_at"]) <= timedelta(hours=2)]
+        for label, field in (("temperatura", "temperature_c"), ("wilgotność", "humidity_pct")):
+            found = sum(field in row for row in data.values())
+            valid = sum(field in row for row in recent)
+            print(f"Tuya: {label} — odczytano {found}/4, aktualne {valid}/4.")
         for name, role in SENSORS.items():
             row = data.get(role, {})
             mode = "procent" if "battery_pct" in row else "stan" if "battery_state" in row else "brak danych"
