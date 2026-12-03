@@ -121,7 +121,27 @@ def battery_status(device):
     return {}
 
 
-def readings(devices):
+def report_time(stamp):
+    if type(stamp) not in (int, float) or not math.isfinite(stamp) or stamp <= 0:
+        return None
+    try:
+        seconds = stamp / 1000 if stamp >= 100_000_000_000 else stamp
+        return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def reading_times(response):
+    return {
+        device["id"]: {point["code"]: when for point in device.get("status", [])
+                       if point.get("code") in ("va_temperature", "va_humidity", "battery_percentage")
+                       and (when := report_time(point.get("time")))}
+        for device in response.get("result", [])
+        if device.get("name") in SENSORS and "id" in device
+    } if response.get("success") else {}
+
+
+def readings(devices, times=None):
     result = {}
     seen = set()
     for device in devices:
@@ -131,39 +151,50 @@ def readings(devices):
         if role in seen:
             raise ValueError("W Smart Life przypisano tę samą nazwę kilku czujnikom")
         seen.add(role)
-        stamp = getattr(device, "update_time", None)
-        if not device.online or type(stamp) not in (int, float) or stamp <= 0:
+        if not device.online:
             continue
-        try:
-            stamp = stamp / 1000 if stamp >= 100_000_000_000 else stamp
-            reported = datetime.fromtimestamp(stamp, timezone.utc).isoformat()
-        except (ValueError, OverflowError, OSError):
+        timestamps = times.get(device.id, {}) if times else {}
+        reported = report_time(getattr(device, "update_time", None))
+        if not (reported or timestamps):
             continue
         row = {"measured_at": reported, **battery_status(device)}
+        for code, field in (("va_temperature", "temperature_at"), ("va_humidity", "humidity_at"),
+                            ("battery_percentage", "battery_at")):
+            if code in timestamps:
+                row[field] = timestamps[code]
         temp = measured_value(device, "va_temperature", ("℃", "°C"))
         humidity = measured_value(device, "va_humidity", ("%",))
         if temp is not None:
             row["temperature_c"] = temp
         if humidity is not None:
             row["humidity_pct"] = humidity
-        if len(row) > 1:
+        if any(field in row for field in ("temperature_c", "humidity_pct", "battery_pct", "battery_state")):
             result[role] = row
     return result
 
 
 def collect(storage, state):
     from tuya_sharing import Manager
+    from tuya_sharing.device import DeviceRepository
+
+    times = {}
+
+    class TimestampedDeviceRepository(DeviceRepository):
+        def _query_devices(self, response):
+            times.update(reading_times(response))
+            return super()._query_devices(response)
 
     capture = TokenCapture()
     manager = Manager(CLIENT_ID, state["user_code"], state["terminal_id"],
                       state["endpoint"], state["token"], listener=capture)
+    manager.device_repository = TimestampedDeviceRepository(manager.customer_api)
     try:
         manager.update_device_cache()
     finally:
         if capture.renewed:
             state["token"] = capture.renewed
             storage.save(state)
-    return readings(manager.device_map.values())
+    return readings(manager.device_map.values(), times)
 
 
 def main():
@@ -190,12 +221,14 @@ def main():
         args.output.write_text(json.dumps(data), encoding="utf-8")
         print(f"Tuya: dostępne wartości z {len(data)}/4 czujników.")
         now = datetime.now(timezone.utc)
-        recent = [row for row in data.values()
-                  if timedelta() <= now - datetime.fromisoformat(row["measured_at"]) <= timedelta(hours=2)]
-        for label, field in (("temperatura", "temperature_c"), ("wilgotność", "humidity_pct")):
-            found = sum(field in row for row in data.values())
-            valid = sum(field in row for row in recent)
-            print(f"Tuya: {label} — odczytano {found}/4, aktualne {valid}/4.")
+        for label, field, stamp in (("temperatura", "temperature_c", "temperature_at"),
+                                    ("wilgotność", "humidity_pct", "humidity_at")):
+            found = [row for row in data.values() if field in row]
+            observed = [row.get(stamp, row["measured_at"]) for row in found]
+            valid = sum(timedelta() <= now - datetime.fromisoformat(when) <= timedelta(hours=2)
+                        for when in observed if when)
+            dated = sum(stamp in row for row in found)
+            print(f"Tuya: {label} — odczytano {len(found)}/4, aktualne {valid}/4, własny czas {dated}/4.")
         for name, role in SENSORS.items():
             row = data.get(role, {})
             mode = "procent" if "battery_pct" in row else "stan" if "battery_state" in row else "brak danych"
