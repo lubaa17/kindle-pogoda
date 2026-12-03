@@ -111,6 +111,11 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(end.astimezone(TZ).hour, hour)
             self.assertEqual(end.minute, 25)
 
+    def test_private_hourly_schedule(self):
+        start = dt.datetime(2026, 12, 3, 10, 20, tzinfo=TZ)
+        with patch.dict("os.environ", {"KINDLE_REFRESH_MINUTES_UTC": "17"}):
+            self.assertEqual(next_update(start).astimezone(TZ), start.replace(hour=11, minute=17))
+
     def test_device_validation(self):
         from weather_station import sensor_battery_icon
 

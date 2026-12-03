@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 import logging
+import os
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
 import re
@@ -72,11 +73,21 @@ def day_index(day):
     return 2 if day.weekday() == 6 or public_holiday(day) else 1 if day.weekday() == 5 else 0
 
 
+def refresh_minutes():
+    try:
+        minutes = tuple(sorted({int(value) for value in os.getenv("KINDLE_REFRESH_MINUTES_UTC", "25,55").split(",")}))
+        if minutes and 0 <= minutes[0] <= minutes[-1] < 60:
+            return minutes
+    except ValueError:
+        pass
+    return 25, 55
+
+
 def next_update(now):
     utc = now.astimezone(timezone.utc)
     midnight = datetime.combine(utc.date(), time(), timezone.utc)
     return next(midnight + timedelta(days=d, hours=h, minutes=m)
-                for d in (0, 1) for h in range(4, 23) for m in (25, 55)
+                for d in (0, 1) for h in range(4, 23) for m in refresh_minutes()
                 if midnight + timedelta(days=d, hours=h, minutes=m) > utc)
 
 
@@ -247,7 +258,9 @@ def recent_notices(now):
 def departure_board(now):
     end = next_update(now)
     current = now.astimezone(timezone.utc)
-    short_end = min(end, current + timedelta(minutes=30))
+    minutes = refresh_minutes()
+    intervals = zip(minutes, (*minutes[1:], minutes[0] + 60))
+    short_end = min(end, current + timedelta(minutes=max(b - a for a, b in intervals)))
     result = [[], [], []]
     unavailable = [False, False, False]
     try:

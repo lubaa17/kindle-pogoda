@@ -52,6 +52,8 @@ jobs:
         working-directory: station
         env:
           TUYA_READINGS_FILE: ${{ runner.temp }}/tuya-readings.json
+          KINDLE_CHILD_BIRTH_DATE: ${{ vars.KINDLE_CHILD_BIRTH_DATE }}
+          KINDLE_REFRESH_MINUTES_UTC: '17'
         run: python weather_station.py
       - name: Zapis obrazu w prywatnym repozytorium
         working-directory: output
