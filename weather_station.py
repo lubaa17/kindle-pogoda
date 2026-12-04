@@ -503,9 +503,9 @@ def build_html():
         visibility_label = fmt(visibility / 1000, " km", 1)
     weather_details = ""
     if any(value is not None for value in (visibility, cloud_cover, uv)):
-        weather_details = (f'<div class="weather-extra"><span>{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>'
-                           f'<span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
-                           f'<span>{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span></div>')
+        weather_details = (f'<span class="metric-visibility">{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>'
+                           f' <span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
+                           f' <span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>')
     dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
     overview_ring = precipitation_overview(now, w.get("month_conditions"), daily.get("weather_code") or ())
 
@@ -670,8 +670,8 @@ def build_html():
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
-          <div class="air-biomet"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
-          <span>{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</span>{dew_label}</div>{weather_details}{allergy_html}
+          <div class="air-biomet{' weather-extra' if weather_details else ''}"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
+          <span>{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</span> {dew_label} {weather_details}</div>{allergy_html}
         </div>
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
@@ -780,25 +780,64 @@ def build_html():
         if (pollen && pollen.lastElementChild.getBoundingClientRect().height <= 28) {{
           pollen.classList.add('pollen-compact');
         }}
+        const metrics = document.querySelector('.air-biomet');
+        const items = [...metrics.children];
+        const balanceMetrics = () => {{
+          // Try the usual order first; short UV or visibility can share the air row.
+          const orders = [items];
+          for (const extra of metrics.querySelectorAll('.metric-uv, .metric-visibility, .dew-label')) {{
+            orders.push([items[0], extra, ...items.slice(1).filter(el => el !== extra)]);
+          }}
+          function arrange(order) {{
+            metrics.replaceChildren(...order.flatMap(el => [el, ' ']));
+          }}
+          let best = items, bestCost = Infinity;
+          for (const order of orders) {{
+            arrange(order);
+            const lines = new Map();
+            for (const item of order) {{
+              const r = item.getBoundingClientRect();
+              const y = Math.round(r.top);
+              const row = lines.get(y) || {{count:0, end:0}};
+              row.count++;
+              row.end = r.right;
+              lines.set(y, row);
+            }}
+            const rows = [...lines.values()];
+            const singles = rows.filter(row => row.count === 1).length;
+            const ends = rows.map(row => row.end);
+            const cost = rows.length * 10000 + singles * 1000 + Math.max(...ends) - Math.min(...ends);
+            if (cost < bestCost) {{ best = order; bestCost = cost; }}
+          }}
+          arrange(best);
+        }};
         const ring = document.querySelector('.week-ring');
         if (ring) {{
-          const box = ring.getBoundingClientRect();
+          const details = ring.parentElement;
           const range = document.createRange();
-          const rows = [...document.querySelectorAll('.det > div, .weather-notices')];
-          const overlaps = row => {{
-            range.selectNodeContents(row);
-            return [...range.getClientRects()].some(r =>
-              r.width && r.top < box.bottom && r.bottom > box.top && r.right > box.left - 4);
+          const fits = () => {{
+            const box = ring.getBoundingClientRect();
+            const rows = [...details.children].filter(row => row !== ring);
+            const hits = rows.some(row => {{
+              range.selectNodeContents(row);
+              return [...range.getClientRects()].some(r => r.width && r.height &&
+                r.top < box.bottom && r.bottom > box.top && r.right > box.left - 2 && r.left < box.right);
+            }});
+            const limit = document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600;
+            return !hits && box.bottom <= document.querySelector('.sun-bar').getBoundingClientRect().top &&
+              [...document.querySelectorAll('.days, .dcol > *')].every(el => el.getBoundingClientRect().bottom <= limit + 1);
           }};
-          const air = document.querySelector('.air-biomet');
-          if (air && overlaps(air)) {{
-            const available = box.left - air.getBoundingClientRect().left - 5;
-            if (available > 0) air.style.maxWidth = `${{available}}px`;
+          ring.classList.add('ring-visible');
+          balanceMetrics();
+          if (!fits()) {{
+            ring.classList.add('ring-compact');
+            balanceMetrics();
           }}
-          const obstructed = rows.some(overlaps);
-          if (obstructed && air) air.style.removeProperty('max-width');
-          ring.classList.toggle('ring-visible', !obstructed);
-        }}
+          if (!fits()) {{
+            ring.classList.remove('ring-visible', 'ring-compact');
+            balanceMetrics();
+          }}
+        }} else balanceMetrics();
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');

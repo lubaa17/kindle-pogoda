@@ -170,14 +170,14 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .moon-bar .sitem b { font-size:13px; line-height:15px; }
 .moon-bar .moon-duration > svg { width:21px; height:21px; flex:none; }
 .right-col:has(.moon-section) .room-icon { width:48px; height:48px; }
-.weather-extra { display:flex; flex-wrap:wrap; column-gap:9px; }
+
 .weather-extra > span { white-space:nowrap; }
 .left-col:has(.weather-extra) .curr-row { height:121px; }
 .det > div:not(.pollen-row) { line-height:17px; }
 .det > div:not(.pollen-row) > .ui-icon, .air-biomet .ui-icon { width:17px; height:15px; vertical-align:-3px !important; }
 .det .humidity-drop { height:14px; }
-.air-biomet { display:flex; flex-wrap:wrap; column-gap:9px; }
-.air-biomet > span { white-space:nowrap; }
+.air-biomet { text-wrap:wrap; }
+.air-biomet > span { display:inline-block; white-space:nowrap; margin-right:7px; vertical-align:top; }
 .left-col:has(.weather-notices) .curr-row { height:105px; }
 .hero-icon:has(.hero-warning) { position:relative; height:105px; }
 .hero-warning { position:absolute; right:0; bottom:1px; display:grid; place-items:center; width:42px; height:42px; background:#eee; border-radius:6px; }
@@ -197,11 +197,12 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .mzk-trip > :not(.mzk-direction) { flex: none; }
 .mzk-direction { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-.det { position:relative; }
+.det { position:relative; display:flow-root; }
 .metric-icon { width:17px; height:15px; vertical-align:-3px; }
 .left-col:has(.pollen-compact) .desc-big { padding-top:7px; }
-.week-ring { position:absolute; top:-14px; right:0; width:108px; height:108px; padding:10px; border-radius:50%; visibility:hidden; background:conic-gradient(#c4c4c4 var(--dry-end), #777 var(--dry-end) var(--rain-end), #222 var(--rain-end)); }
-.week-ring.ring-visible { visibility:visible; }
+.week-ring { display:none; float:right; margin:0 0 2px 6px; width:108px; height:108px; padding:10px; border-radius:50%; visibility:hidden; background:conic-gradient(#c4c4c4 var(--dry-end), #777 var(--dry-end) var(--rain-end), #222 var(--rain-end)); }
+.week-ring.ring-visible { display:block; visibility:visible; }
+.week-ring.ring-compact { width:100px; height:100px; padding:8px; }
 .week-ring > div { height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; background:#fff; border-radius:50%; font-size:9px; line-height:12px; white-space:nowrap; }
 .week-ring strong { font-size:10px; margin-bottom:2px; }
 .ring-estimate { font-size:8px; line-height:9px; }
