@@ -337,3 +337,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotEqual(weather_svg(45), weather_svg(48))
         self.assertNotEqual(weather_svg(80, context=met_context('rainshowers_day')),
                             weather_svg(80, context=met_context('rainshowers_night')))
+
+    def test_precipitation_drop_uses_current_code_intensity(self):
+        from weather_station import precipitation_icon
+        from xml.etree import ElementTree as ET
+
+        for codes, top in [((0, 45), None), ((51, 61, 66, 80), "13"),
+                           ((53, 63, 81), "9.5"), ((55, 65, 67, 82), "0")]:
+            for code in codes:
+                icon = ET.fromstring(precipitation_icon(code))
+                self.assertEqual(icon.tag, "svg")
+                fill = icon.find("svg")
+                self.assertEqual(fill.get("y") if fill is not None else None, top)
+        for code in (None, 68, 95, 97, 99):
+            self.assertEqual(ET.fromstring(precipitation_icon(code)).text, "—")

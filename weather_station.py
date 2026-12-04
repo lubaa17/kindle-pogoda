@@ -396,19 +396,37 @@ def precipitation_overview(now, monthly, weekly_codes):
     counts = condition_counts(codes) if len(codes) == 7 else None
     return "" if counts is None else conditions_ring("7 dni", counts, "Przegląd prognozy na 7 dni")
 
-def humidity_display(value):
-    if value is None or not 0 <= value <= 100:
-        return "—"
-    level = int((value + 12.5) // 25)
+def drop_svg(level, css_class):
     outline = "M8 1.5 C6 4.5 2.5 8 2.5 11 A5.5 5.5 0 0 0 13.5 11 C13.5 8 10 4.5 8 1.5 Z"
     fill_top = (16, 13, 9.5, 6, 0)[level]
     height = 18 - fill_top
     fill = (f'<svg y="{fill_top}" width="16" height="{height}" viewBox="0 {fill_top} 16 {height}" overflow="hidden">'
             f'<path d="{outline}" fill="currentColor"/></svg>') if level else ""
-    return ('<span class="humidity-value">'
-            '<svg class="humidity-drop" width="13" height="15" viewBox="0 0 16 18" aria-hidden="true">'
-            f'{fill}<path d="{outline}" fill="none" stroke="currentColor" stroke-width="1.5"/>'
-            f'</svg> {fmt(value, "%")}</span>')
+    return (f'<svg class="{css_class}" width="13" height="15" viewBox="0 0 16 18" aria-hidden="true">'
+            f'{fill}<path d="{outline}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>')
+
+
+def precipitation_icon(code):
+    # The current condition supplies intensity. A storm code alone does not.
+    if code in (0, 1, 2, 3, 45, 48):
+        level = 0
+    elif code in (51, 56, 61, 66, 71, 80, 85):
+        level = 1
+    elif code in (53, 63, 73, 81):
+        level = 2
+    elif code in (55, 57, 65, 67, 75, 82, 86):
+        level = 4
+    else:
+        return '<span style="display:inline-block;width:17px;text-align:center" aria-label="Natężenie nieokreślone">—</span>'
+    return drop_svg(level, "ui-icon")
+
+
+def humidity_display(value):
+    if value is None or not 0 <= value <= 100:
+        return "—"
+    level = int((value + 12.5) // 25)
+    return f'<span class="humidity-value">{drop_svg(level, "humidity-drop")} {fmt(value, "%")}</span>'
+
 
 def sensor_battery_icon(sensor, reading):
     percent, state = reading
@@ -666,7 +684,7 @@ def build_html():
         <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
         <div class="det">{overview_ring}
-          <div>{ui_icon('drop')} Opady: <b>{p_type}</b></div>
+          <div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
           <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
           <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
