@@ -365,3 +365,11 @@ W istniejącym pasku IMGW stacja pokazuje także informacje z oficjalnego kanał
 
 ### Piktogramy pogody ALFA
 Kod 97 oznacza silną burzę. Kody 96 i 99 rozróżniają grad. Rodzaj opadu przy wyładowaniach pochodzi z symbolu MET Norway albo z oddzielnych składowych opadu Open-Meteo dla danego przedziału. Godzinowe sumy opadu są przypisane do poprzedzającej godziny. Brak danych składowych pozostawia sam piorun. W prognozie dziennej szczegóły burzy pochodzą z reprezentatywnego przedziału. Warianty przejaśnień godzinowych uwzględniają dzień i noc. Trójkąty ostrzeżeń pozostają powiązane z komunikatami IMGW.
+
+### ALFA — integracja baterii Paperwhite 3 WP63GW (ustalenia z 4 grudnia 2026)
+
+Etap oczekuje na fizyczny czytnik. Przy godzinowym odświeżeniu skrypt urządzenia ma odczytać lokalny procent baterii i umieścić go w istniejącej ikonie na górnym pasku. W tym samym cyklu Wi-Fi ma wysłać procent oraz czas pomiaru przez HTTPS do pliku `kindle-battery.json` w prywatnym repozytorium. Zapis korzysta z osobnego poświadczenia ograniczonego do tego repozytorium. Poświadczenie pozostaje poza obrazem, logami i publicznym kodem.
+
+Kolejne generowanie PNG ma wczytać ostatni ważny odczyt. Brak lub przeterminowanie pomiaru oznacza kreskę. Nieudana wysyłka nie blokuje lokalnego wyświetlenia ani uśpienia. Następna próba następuje przy zwykłym odświeżeniu. Zapis telemetrii nie powinien uruchamiać dodatkowego zadania Actions. Laptop i telefon nie uczestniczą w tym procesie.
+
+Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne godzinowe wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem pełnej godziny.
