@@ -362,3 +362,6 @@ W prognozie siedmiodniowej szare tło przysługuje wyłącznie sobocie i niedzie
 ### ALFA — komunikaty hydrologiczne dla Grudziądza
 
 W istniejącym pasku IMGW stacja pokazuje także informacje z oficjalnego kanału warningshydro. Podpis „Dolina Dolnej Wisły” dotyczy kujawsko-pomorskiej części odcinka Wisły od Torunia do Tczewa. Filtr sprawdza kod rzeki R_G_KP_2_C lub dokładną nazwę odcinka w opisie obszaru. Komunikat bez stopnia ma sam opis i termin ważności. Komunikaty stopniowane mają pierwszeństwo.
+
+### Piktogramy pogody ALFA
+Kod 97 oznacza silną burzę. Kody 96 i 99 rozróżniają grad. Rodzaj opadu przy wyładowaniach pochodzi z symbolu MET Norway albo z oddzielnych składowych opadu Open-Meteo dla danego przedziału. Godzinowe sumy opadu są przypisane do poprzedzającej godziny. Brak danych składowych pozostawia sam piorun. W prognozie dziennej szczegóły burzy pochodzą z reprezentatywnego przedziału. Warianty przejaśnień godzinowych uwzględniają dzień i noc. Trójkąty ostrzeżeń pozostają powiązane z komunikatami IMGW.

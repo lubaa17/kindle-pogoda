@@ -64,6 +64,8 @@ def get_json(url, **kwargs):
     r.raise_for_status()
     return r.json()
 
+from weather_symbols import om_context, met_context
+
 def met_to_wmo(sym):
     s = str(sym or '').split('_')[0]
     if 'thunder' in s: return 95
@@ -98,7 +100,7 @@ def condition_counts(codes):
     for code in codes:
         if code in FROZEN_CODES:
             counts[2] += 1
-        elif code in RAIN_CODES or code == 95:
+        elif code in RAIN_CODES or code in (95, 97):
             counts[1] += 1
         elif code in (0, 1, 2, 3, 45, 48):
             counts[0] += 1
@@ -150,6 +152,8 @@ def fill_daily(target, source, today, *, replace=False):
         for field in FORECAST_FIELDS:
             value = number(nth(source.get(field) or (), indices[day]))
             if value is not None and (replace or target[field][offset] is None):
+                if field == 'weather_code' and field in target and 'context' in target and target[field][offset] != value:
+                    target['context'][offset] = None
                 target[field][offset] = value
 
 
@@ -158,7 +162,7 @@ def blank(now):
     return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*7 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
 
 def open_meteo(now):
-    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join(CURRENT),'hourly':','.join(HOURLY),'wind_speed_unit':'kmh'})
+    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day')),'wind_speed_unit':'kmh'})
     out=blank(now); c=j['current']; h=j['hourly']; times=[stamp(t) for t in h['time']]
     if abs((now-stamp(c['time'])).total_seconds())>3600: raise ValueError('Stare dane bieżące')
     out['current']={k:number(c.get(k)) for k in CURRENT}
@@ -166,6 +170,16 @@ def open_meteo(now):
     idx=times.index(base)
     for k in HOURLY: out['hourly'][k]=[number(nth(h.get(k,[]),idx+i)) for i in range(12)]
     out['hourly']['precipitation_code'] = [number(nth(h.get('weather_code', []), idx+i-1)) for i in range(12)]
+    def context(i):
+        # The precipitation variables at i+1 describe the hour beginning at i.
+        values = [number(nth(h.get(k, []), i+1)) for k in ('rain','showers','snowfall')]
+        return om_context(number(nth(h['weather_code'], i)), *values,
+                          number(nth(h.get('is_day', []), i)), number(nth(h.get('cloud_cover', []), i)))
+    out['hourly']['context'] = [context(idx+i) for i in range(12)]
+    out['hourly']['bar_context'] = [context(idx+i-1) for i in range(12)]
+    out['current']['context'] = om_context(out['current']['weather_code'],
+        *(number(c.get(k)) for k in ('rain','showers','snowfall','is_day','cloud_cover')))
+    out['daily']['context'] = [None]*7
     out['pressure_previous']=number(nth(h.get('pressure_msl',[]),idx-3)) if idx>=3 else None
     for d in range(7):
         day=now.date()+datetime.timedelta(days=d)
@@ -176,6 +190,10 @@ def open_meteo(now):
         def agg(v,f): return f(v) if v and all(x is not None for x in v) else None
         temps=vals('temperature_2m',ids); codes=vals('weather_code',ids)
         for k,v in [('temperature_2m_max',agg(temps,max)),('temperature_2m_min',agg(temps,min)),('weather_code',agg(codes,max)),('precipitation_sum',agg(vals('precipitation',rainids),sum)),('precipitation_probability_max',agg(vals('precipitation_probability',rainids),max))]: out['daily'][k][d]=v
+        dominant = out['daily']['weather_code'][d]
+        if dominant in (95, 97):
+            i = next(i for i in ids if number(h['weather_code'][i]) == dominant)
+            out['daily']['context'][d] = context(i)
     out['source']=out['temperature_source']='OM'
     return out
 
@@ -186,20 +204,31 @@ def met_weather(now):
     rows={stamp(r['time']):r['data'] for r in j['properties']['timeseries']}
     out=blank(now); base=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
     if not rows or min(abs((t-now).total_seconds()) for t in rows)>3600: raise ValueError('Brak aktualnej prognozy MET')
+    out['hourly']['context'] = []
+    out['daily']['context'] = [None]*7
     for i in range(12):
         r=rows.get(base+datetime.timedelta(hours=i),{}); a=r.get('instant',{}).get('details',{}); n=r.get('next_1_hours',{})
+        out['hourly']['context'].append(met_context(n.get('summary', {}).get('symbol_code')))
         for k,v in {'temperature_2m':a.get('air_temperature'),'pressure_msl':a.get('air_pressure_at_sea_level'),'cloud_cover':a.get('cloud_area_fraction'),'weather_code':met_to_wmo(n.get('summary',{}).get('symbol_code')),'precipitation':rows.get(base+datetime.timedelta(hours=i-1),{}).get('next_1_hours',{}).get('details',{}).get('precipitation_amount')}.items(): out['hourly'][k][i]=number(v)
     a=rows[min(rows,key=lambda t:abs((t-now).total_seconds()))].get('instant',{}).get('details',{})
     for k,v in {'temperature_2m':a.get('air_temperature'),'relative_humidity_2m':a.get('relative_humidity'),'pressure_msl':a.get('air_pressure_at_sea_level'),'wind_direction_10m':a.get('wind_from_direction'),'apparent_temperature':a.get('apparent_air_temperature')}.items(): out['current'][k]=number(v)
     speed=number(a.get('wind_speed')); out['current']['wind_speed_10m']=speed*3.6 if speed is not None else None
     out['current']['weather_code']=out['hourly']['weather_code'][0]
+    out['current']['context'] = out['hourly']['context'][0]
+    prev = rows.get(base-datetime.timedelta(hours=1), {}).get('next_1_hours', {}).get('summary', {}).get('symbol_code')
+    out['hourly']['bar_context'] = [met_context(prev)] + out['hourly']['context'][:-1]
+    out['hourly']['precipitation_code'] = [met_to_wmo(prev)] + out['hourly']['weather_code'][:-1]
     for d in range(7):
         day=now.date()+datetime.timedelta(days=d); rr=[(t,r) for t,r in sorted(rows.items()) if t.astimezone(TZ).date()==day]
         temps=[number(r.get('instant',{}).get('details',{}).get('air_temperature')) for t,r in rr]; temps=[v for v in temps if v is not None]
         if temps and len(temps)==len(rr) and rr[0][0].astimezone(TZ).hour==0 and rr[-1][0].astimezone(TZ).hour>=18:
             out['daily']['temperature_2m_max'][d]=max(temps); out['daily']['temperature_2m_min'][d]=min(temps)
-        codes=[met_to_wmo(r.get('next_1_hours',r.get('next_6_hours',{})).get('summary',{}).get('symbol_code')) for t,r in rr]; codes=[v for v in codes if v is not None]
-        if codes: out['daily']['weather_code'][d]=max(codes)
+        symbols = [r.get('next_1_hours', r.get('next_6_hours', {})).get('summary', {}).get('symbol_code') for _,r in rr]
+        valid = [(met_to_wmo(symbol), symbol) for symbol in symbols if met_to_wmo(symbol) is not None]
+        if valid:
+            code, symbol = max(valid, key=lambda pair: pair[0])
+            out['daily']['weather_code'][d] = code
+            out['daily']['context'][d] = met_context(symbol)
         start=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC); end=datetime.datetime.combine(day+datetime.timedelta(days=1),datetime.time(),TZ).astimezone(UTC); t=start; total=0
         while t<end:
             r=rows.get(t,{}); found=False
@@ -349,7 +378,7 @@ def fetch_air_pollen_biomet(pressure,p_prev,wind_spd,wmo_code):
     bio='Brak danych'
     if None not in (pressure,p_prev,wind_spd,wmo_code):
         diff=abs(pressure-p_prev)
-        bio='Niekorzystny' if wmo_code in (95,96,99,65,75,82,86) or diff>=3.5 or wind_spd>=38 else 'Obojętny' if wmo_code in (51,53,55,61,63,71,73,80,81,45,48) or diff>=1.5 or wind_spd>=22 else 'Korzystny'
+        bio='Niekorzystny' if wmo_code in (95,96,97,99,65,75,82,86) or diff>=3.5 or wind_spd>=38 else 'Obojętny' if wmo_code in (51,53,55,61,63,71,73,80,81,45,48) or diff>=1.5 or wind_spd>=22 else 'Korzystny'
     return label,pm,pollen,(bio,'')
 
 def dew_point(temperature, humidity):

@@ -321,3 +321,19 @@ class ReleaseTests(unittest.TestCase):
         self.assertAlmostEqual(peak, 1800, delta=1)
         self.assertGreaterEqual(height, 59)
         self.assertIsNotNone(simulate(4639))
+
+    def test_storm_forms_survive_normalization_and_render(self):
+        from weather_symbols import met_context, om_context
+        from weather_station import precipitation_bar, weather_svg, wmo_info
+        for kind, word in [('rain', 'deszczem'), ('snow', 'śnieżna'), ('sleet', 'śniegiem')]:
+            context = met_context(kind + 'andthunder')
+            self.assertIn(word, wmo_info(95, context)[0])
+            self.assertIn('bar-' + kind, precipitation_bar(95, context))
+            self.assertNotEqual(weather_svg(95, context=context), weather_svg(95))
+        self.assertEqual(wmo_info(97)[0], 'Silna burza')
+        self.assertEqual(om_context(97, 0, 0, 2, 0, 98)['kind'], 'snow')
+        self.assertIsNone(om_context(95, 1, None, 0, 1, 90)['kind'])
+        self.assertNotEqual(weather_svg(95), weather_svg(97))
+        self.assertNotEqual(weather_svg(45), weather_svg(48))
+        self.assertNotEqual(weather_svg(80, context=met_context('rainshowers_day')),
+                            weather_svg(80, context=met_context('rainshowers_night')))
