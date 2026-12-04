@@ -62,6 +62,73 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
  page=Path('dashboard.html').read_text().replace('<link rel="stylesheet" href="style.css">','<style>'+css+'</style>')
  assert f'{name} • {i}%' in page and 'data:image/png;base64,' in page and f'{temp}°C' in page
  cases.append([label,page])
+if "--ring-preview" in sys.argv:
+ from bs4 import BeautifulSoup
+ import shutil
+ import subprocess
+ from tempfile import TemporaryDirectory
+ render("Pierścień i odczyty", code=97, full_board=True)
+ source = Path("dashboard.html").read_text()
+ browser = os.environ.get("CHROMIUM_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
+ checks = """
+ document.fonts.ready.then(() => {
+   const ring = document.querySelector('.week-ring').getBoundingClientRect();
+   const metrics = [...document.querySelectorAll('.air-biomet > span')];
+   const rows = {};
+   for (const item of metrics) {
+     const box = item.getBoundingClientRect();
+     const y = Math.round(box.top);
+     rows[y] = (rows[y] || 0) + 1;
+   }
+   const text = document.createTreeWalker(document.querySelector('.det'), NodeFilter.SHOW_TEXT);
+   const range = document.createRange();
+   let collision = false;
+   while (text.nextNode()) {
+     if (!text.currentNode.textContent.trim() || text.currentNode.parentElement.closest('.week-ring')) continue;
+     range.selectNodeContents(text.currentNode);
+     for (const box of range.getClientRects()) {
+       if (box.left < ring.right && box.right > ring.left && box.top < ring.bottom && box.bottom > ring.top)
+         collision = true;
+     }
+   }
+   const output = document.createElement('pre');
+   output.id = 'ring-result';
+   output.textContent = JSON.stringify({visible:ring.width > 0, collision, rows:Object.values(rows),
+     belowNotice:ring.top >= document.querySelector('.weather-notices').getBoundingClientRect().bottom,
+     aboveSun:ring.bottom <= document.querySelector('.sun-bar').getBoundingClientRect().top});
+   document.body.append(output);
+ });
+ """
+ with TemporaryDirectory(dir=".") as workspace:
+  folder = Path(workspace)
+  shutil.copyfile("style.css", folder / "style.css")
+  for scenario in ("full", "morning", "missing"):
+   page = BeautifulSoup(source, "html.parser")
+   if scenario == "morning":
+    page.select_one(".notice-name").string = "Dolina Dolnej Wisły · susza hydrologiczna"
+    page.select(".weather-notice")[1].decompose()
+    page.select_one(".pollen-row").decompose()
+    page.select_one(".air-biomet > span b").string = "Czyste"
+    page.select(".air-biomet > span b")[1].string = "Obojętny"
+   if scenario == "missing":
+    for el in page.select(".air-biomet > span")[2:]:
+     el.decompose()
+   check = page.new_tag("script")
+   check.string = checks
+   page.body.append(check)
+   fixture = folder / "ring.html"
+   fixture.write_text(str(page))
+   result = subprocess.run([browser, "--headless", "--no-sandbox", "--disable-gpu",
+       "--window-size=800,600", "--virtual-time-budget=5000", "--dump-dom", fixture.resolve().as_uri()],
+       capture_output=True, text=True, check=True, timeout=60)
+   report = json.loads(BeautifulSoup(result.stdout, "html.parser").select_one("#ring-result").text)
+   assert report["visible"] and report["aboveSun"] and report["belowNotice"] and not report["collision"], (scenario, report)
+   assert sum(report["rows"]) == (2 if scenario == "missing" else 6), (scenario, report)
+   if scenario == "morning":
+    assert report["rows"] == [2, 2, 2], report
+   print(scenario, report)
+ sys.exit(0)
+
 for p in phases: render('Księżyc: '+p[2],p,load=0)
 for c in [0,1,2,3,45,51,61,65,68,71,75,95,99]: render('Pogoda: '+s.wmo_info(c)[0],code=c,temp=40 if c==0 else -35 if c==75 else -12,load=1)
 for z in zodiacs: render('Zodiak: '+z,z=z,load=0)
