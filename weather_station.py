@@ -146,6 +146,8 @@ from weather_symbols import STORMS, storm_text
 
 def wmo_info(code, context=None):
     context = context or {}
+    if context.get('mist_visibility') is not None:
+        return 'Możliwe zamglenie', 'Zamglenie (szac.)'
     text = storm_text(code, context.get('kind'))
     if text:
         return text
@@ -196,8 +198,10 @@ def weather_svg(code, temp_c=15, size=60, context=None):
     sun_c = '#555' if temp_c is not None and temp_c >= 30 else '#aaa' if temp_c is not None and temp_c >= 18 else '#fff'
     fill = ('#444' if code in (97,99) else '#777' if code in (55,57,65,67,75,82,86,95,96)
             else '#aaa' if code in (53,63,68,73,81) else '#ddd')
-    sun = f'<circle cx="32" cy="32" r="13" fill="{sun_c}" stroke="#111" stroke-width="2.5"/><g stroke="#111" stroke-width="2.5" stroke-linecap="round"><line x1="32" y1="7" x2="32" y2="14"/><line x1="32" y1="50" x2="32" y2="57"/><line x1="7" y1="32" x2="14" y2="32"/><line x1="50" y1="32" x2="57" y2="32"/><line x1="14" y1="14" x2="19" y2="19"/><line x1="45" y1="45" x2="50" y2="50"/><line x1="50" y1="14" x2="45" y2="19"/><line x1="19" y1="45" x2="14" y2="50"/></g>'
-    psun = f'<circle cx="43" cy="21" r="10" fill="{sun_c}" stroke="#111" stroke-width="2.2"/><g stroke="#111" stroke-width="2.2" stroke-linecap="round"><line x1="43" y1="4" x2="43" y2="8"/><line x1="56" y1="21" x2="60" y2="21"/><line x1="52" y1="11" x2="55" y2="8"/><line x1="33" y1="11" x2="30" y2="8"/></g>'
+    rays = ''.join(f'<path d="M32 6v5" transform="rotate({angle} 32 32)"/>' for angle in range(0, 360, 45))
+    sun = (f'<g fill="none" stroke="#181818" stroke-width="3.3" stroke-linecap="round">'
+           f'<circle cx="32" cy="32" r="15" fill="{sun_c}"/>{rays}</g>')
+    psun = f'<g transform="translate(22 0) scale(.67)">{sun}</g>'
     if context.get('day') == 0:
         sun = '<path d="M37 9a23 23 0 1 0 15 37A26 26 0 0 1 37 9Z" fill="#ddd" stroke="#111" stroke-width="2.7"/>'
         psun = f'<g transform="translate(22 0) scale(.67)">{sun}</g>'
@@ -236,6 +240,13 @@ def weather_svg(code, temp_c=15, size=60, context=None):
         transform = 'translate(0 22) scale(.65)' if code == 1 else 'translate(0 12) scale(.84)'
         cloud = psun + f'<g transform="{transform}">{cloud}</g>'
     body = sun if code == 0 else cloud + fx
+    visibility = context.get('mist_visibility')
+    if visibility is not None:
+        band_color = '#555' if visibility < 2000 else '#777' if visibility < 3500 else '#999'
+        body = (f'<g fill="none" stroke="#181818" stroke-width="3.3" stroke-linecap="round">'
+                f'<path d="M16 33a16 16 0 0 1 32 0" fill="{sun_c}"/>'
+                '<path d="M32 8v4m-18 3 3 4m30-4-3 4M7 29l5 1m40 0 5-1"/>'
+                f'<path stroke="{band_color}" d="M7 36h48M13 44h16m6 0h22M8 52h34"/></g>')
     if size == 192:
         body = re.sub(r'stroke-width="([0-9.]+)"', lambda m: f'stroke-width="{float(m[1])*0.82:.3f}"', body)
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'

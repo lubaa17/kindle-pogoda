@@ -113,6 +113,26 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("do odwołania", strip)
         self.assertNotIn("notice-degree", strip)
 
+    def test_daytime_mist_and_sun_shading(self):
+        from weather_station import weather_svg, wmo_info
+        from weather_symbols import om_context
+
+        def context(visibility, humidity=96, day=1, clouds=30, code=1):
+            return om_context(code, 0, 0, 0, day, clouds, visibility, humidity)
+
+        for visibility, color in [(1000, '#555'), (2000, '#777'), (3500, '#999'), (5000, '#999')]:
+            detail = context(visibility)
+            self.assertEqual(wmo_info(1, detail)[0], 'Możliwe zamglenie')
+            for size in (34, 192):
+                self.assertIn(f'stroke="{color}"', weather_svg(1, 21, size, detail))
+        for detail in (context(999), context(5001), context(None), context(2000, humidity=94),
+                       context(2000, day=0), context(2000, clouds=75), context(2000, code=45),
+                       context(2000, code=48), context(2000, code=61)):
+            self.assertNotIn('mist_visibility', detail)
+        for temp, color in [(17, '#fff'), (18, '#aaa'), (30, '#555')]:
+            self.assertIn(f'fill="{color}"', weather_svg(0, temp))
+            self.assertIn(f'fill="{color}"', weather_svg(1, temp, context=context(2000)))
+
     def test_calendar(self):
         start = dt.date(2024, 1, 1)
         for i in range(366):

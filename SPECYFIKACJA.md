@@ -377,3 +377,7 @@ Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odcz
 ### Kolejność i układ ostrzeżeń IMGW
 
 Panel pokazuje wszystkie lokalne ostrzeżenia po nazwie. Alerty obowiązujące lub zaczynające się w ciągu 60 minut mają pierwszeństwo przed późniejszymi. W grupie decyduje stopień malejąco, a przy remisie pierwszeństwo ma alert już obowiązujący. Komunikaty bez stopnia trafiają na koniec. Pierwszy alert wyznacza ikonę przy głównej pogodzie. Komunikaty zawijają się według szerokości. Przy kilku wierszach generator dobiera odczyty do wolnego miejsca obok pierścienia.
+
+### Słońce i zamglenie
+
+Osiem krótkich promieni otacza tarczę o wypełnieniu zależnym od temperatury (poniżej 18°C, od 18°C, od 30°C). Duża ikona i prognoza godzinowa mogą pokazać „Możliwe zamglenie” na podstawie jednego zestawu danych Open-Meteo: dzień, kod 0–2, zachmurzenie poniżej 75%, wilgotność co najmniej 95% i widoczność 1–5 km. Pasma ciemnieją przy widoczności poniżej 3,5 km i ponownie poniżej 2 km. Jest to oszacowanie stacji. Mgła, szadź i opady zachowują własne symbole.

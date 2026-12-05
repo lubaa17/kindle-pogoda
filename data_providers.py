@@ -162,7 +162,7 @@ def blank(now):
     return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*7 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
 
 def open_meteo(now):
-    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day')),'wind_speed_unit':'kmh'})
+    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover','visibility')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day','relative_humidity_2m')),'wind_speed_unit':'kmh'})
     out=blank(now); c=j['current']; h=j['hourly']; times=[stamp(t) for t in h['time']]
     if abs((now-stamp(c['time'])).total_seconds())>3600: raise ValueError('Stare dane bieżące')
     out['current']={k:number(c.get(k)) for k in CURRENT}
@@ -174,11 +174,12 @@ def open_meteo(now):
         # The precipitation variables at i+1 describe the hour beginning at i.
         values = [number(nth(h.get(k, []), i+1)) for k in ('rain','showers','snowfall')]
         return om_context(number(nth(h['weather_code'], i)), *values,
-                          number(nth(h.get('is_day', []), i)), number(nth(h.get('cloud_cover', []), i)))
+                          number(nth(h.get('is_day', []), i)), number(nth(h.get('cloud_cover', []), i)),
+                          number(nth(h.get('visibility', []), i)), number(nth(h.get('relative_humidity_2m', []), i)))
     out['hourly']['context'] = [context(idx+i) for i in range(12)]
     out['hourly']['bar_context'] = [context(idx+i-1) for i in range(12)]
     out['current']['context'] = om_context(out['current']['weather_code'],
-        *(number(c.get(k)) for k in ('rain','showers','snowfall','is_day','cloud_cover')))
+        *(number(c.get(k)) for k in ('rain','showers','snowfall','is_day','cloud_cover','visibility','relative_humidity_2m')))
     out['daily']['context'] = [None]*7
     out['pressure_previous']=number(nth(h.get('pressure_msl',[]),idx-3)) if idx>=3 else None
     for d in range(7):
