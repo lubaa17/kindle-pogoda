@@ -28,6 +28,15 @@ def local_stamp(value):
     return (parsed if parsed.tzinfo else parsed.replace(tzinfo=WARSAW)).astimezone(timezone.utc)
 
 
+def ordered_warnings(warnings, now):
+    current = now.astimezone(timezone.utc)
+    next_refresh = current + timedelta(hours=1)
+    return sorted(warnings, key=lambda w: (
+        w.degree == 0, w.start > next_refresh, -w.degree,
+        w.start > current, w.start, w.end, w.name, w.area,
+    ))
+
+
 def select_warnings(payload, now):
     if not isinstance(payload, list):
         raise ValueError("Invalid IMGW warning feed")
@@ -49,7 +58,7 @@ def select_warnings(payload, now):
             continue
         if name and degree in (1, 2, 3) and start < end and current < end and start <= horizon:
             warnings.add(Warning(name, degree, start, end))
-    return sorted(warnings, key=lambda w: (w.start > current, -w.degree, w.start, w.end, w.name))
+    return ordered_warnings(warnings, now)
 
 
 def local_hydro_area(area):
@@ -91,4 +100,4 @@ def fetch_warnings(now):
             warnings.update(select(get_json(url), now))
         except (RequestException, ValueError):
             logging.warning("Ostrzeżenia IMGW: niedostępne źródło %s", url)
-    return sorted(warnings, key=lambda w: (w.degree == 0, w.start > now, -w.degree, w.start, w.end, w.name))
+    return ordered_warnings(warnings, now)

@@ -240,3 +240,13 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 
 .mzk-stop, .mzk-notice { --shine: #eee; --face: #ddd; --foot: #ccc; }
 .dcol, .hbox, .det, .astro-clock, .mzk-trip { font-variant-numeric: tabular-nums; }
+
+.weather-notices { height:auto; min-height:21px; flex-wrap:wrap; align-content:center; gap:2px 4px; }
+.weather-notice { max-width:100%; min-height:17px; padding-block:0; flex-wrap:wrap; }
+.weather-notice .notice-name { white-space:normal; overflow-wrap:anywhere; }
+.left-col.many-warnings:has(.weather-notices) .curr-row,
+.many-warnings .hero-icon:has(.hero-warning) { height:86px; }
+.many-warnings .temp-big { font-size:80px; }
+.packed-row { display:flex; align-items:center; gap:8px; min-height:17px; }
+.packed-row > span { flex:none; white-space:nowrap; }
+.packed-row .ui-icon { width:17px; height:15px; vertical-align:-3px; }

@@ -349,7 +349,7 @@ def render_warnings(warnings, now):
     if not warnings:
         return "", ""
     notices = []
-    for warning in warnings[:2]:
+    for warning in warnings:
         active = warning.start <= now
         if active and warning.end.year == 9999:
             validity = "do odwołania"
@@ -365,9 +365,8 @@ def render_warnings(warnings, now):
         notices.append(f'<span class="weather-notice degree-{warning.degree}" title="{name}">'
                        f'{warning_icon(warning.name)}<span class="notice-name">{name}</span>'
                        f'{badge}<span>{validity}</span></span>')
-    more = f'<b class="notice-more">+{len(warnings)-2}</b>' if len(warnings) > 2 else ""
     strip = ('<div class="weather-notices" aria-label="Ostrzeżenia IMGW-PIB">'
-             f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}{more}</div>')
+             f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}</div>')
     return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
 
 def conditions_ring(title, totals, accessible_label, estimated_days=0):
@@ -686,8 +685,8 @@ def build_html():
         <div class="det">{overview_ring}
           <div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
-          <div>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b> &bull; Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></div>
-          <div>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b> &bull; Wilgotność: <b>{humidity_display(hum)}</b></div>
+          <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
+          <div class="paired"><span>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b></span> &bull; <span>Wilgotność: <b>{humidity_display(hum)}</b></span></div>
           <div class="air-biomet{' weather-extra' if weather_details else ''}"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
           <span>{bio_ico} Biomet: <b>{bio_txt}</b> (szac.)</span> {dew_label} {weather_details}</div>{allergy_html}
         </div>
@@ -829,6 +828,44 @@ def build_html():
           }}
           arrange(best);
         }};
+        let layoutMetrics = balanceMetrics;
+        const notices = document.querySelector('.weather-notices');
+        if (notices && notices.offsetHeight > 25) {{
+          document.querySelector('.left-col').classList.add('many-warnings');
+          const details = metrics.parentElement;
+          const units = [];
+          for (const row of [...details.children]) {{
+            if (row.matches('.week-ring, .pollen-row')) continue;
+            if (row === metrics || row.matches('.paired')) {{
+              units.push(...row.children);
+            }} else {{
+              const unit = document.createElement('span');
+              unit.append(...row.childNodes);
+              units.push(unit);
+            }}
+            row.remove();
+          }}
+          layoutMetrics = () => {{
+            details.querySelectorAll('.packed-row').forEach(row => row.remove());
+            const remaining = units.slice();
+            while (remaining.length) {{
+              const row = document.createElement('div');
+              row.className = 'packed-row';
+              details.insertBefore(row, pollen);
+              row.append(remaining.shift());
+              for (let i = 0; i < remaining.length;) {{
+                const unit = remaining[i];
+                row.append(unit);
+                if (unit.getBoundingClientRect().right <= row.getBoundingClientRect().right - 2) {{
+                  remaining.splice(i, 1);
+                }} else {{
+                  unit.remove();
+                  i++;
+                }}
+              }}
+            }}
+          }};
+        }}
         const ring = document.querySelector('.week-ring');
         if (ring) {{
           const details = ring.parentElement;
@@ -846,16 +883,16 @@ def build_html():
               [...document.querySelectorAll('.days, .dcol > *')].every(el => el.getBoundingClientRect().bottom <= limit + 1);
           }};
           ring.classList.add('ring-visible');
-          balanceMetrics();
+          layoutMetrics();
           if (!fits()) {{
             ring.classList.add('ring-compact');
-            balanceMetrics();
+            layoutMetrics();
           }}
           if (!fits()) {{
             ring.classList.remove('ring-visible', 'ring-compact');
-            balanceMetrics();
+            layoutMetrics();
           }}
-        }} else balanceMetrics();
+        }} else layoutMetrics();
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');

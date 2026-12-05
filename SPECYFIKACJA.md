@@ -373,3 +373,7 @@ Etap oczekuje na fizyczny czytnik. Przy godzinowym odświeżeniu skrypt urządze
 Kolejne generowanie PNG ma wczytać ostatni ważny odczyt. Brak lub przeterminowanie pomiaru oznacza kreskę. Nieudana wysyłka nie blokuje lokalnego wyświetlenia ani uśpienia. Następna próba następuje przy zwykłym odświeżeniu. Zapis telemetrii nie powinien uruchamiać dodatkowego zadania Actions. Laptop i telefon nie uczestniczą w tym procesie.
 
 Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne godzinowe wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem pełnej godziny.
+
+### Kolejność i układ ostrzeżeń IMGW
+
+Panel pokazuje wszystkie lokalne ostrzeżenia po nazwie. Alerty obowiązujące lub zaczynające się w ciągu 60 minut mają pierwszeństwo przed późniejszymi. W grupie decyduje stopień malejąco, a przy remisie pierwszeństwo ma alert już obowiązujący. Komunikaty bez stopnia trafiają na koniec. Pierwszy alert wyznacza ikonę przy głównej pogodzie. Komunikaty zawijają się według szerokości. Przy kilku wierszach generator dobiera odczyty do wolnego miejsca obok pierścienia.
