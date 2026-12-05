@@ -250,3 +250,15 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .packed-row { display:flex; align-items:center; gap:8px; min-height:17px; }
 .packed-row > span { flex:none; white-space:nowrap; }
 .packed-row .ui-icon { width:17px; height:15px; vertical-align:-3px; }
+
+.left-col.many-warnings .hero-icon {
+  flex:1 1 0;
+  padding:0 47px 0 0;
+  margin-left:0;
+  align-self:center;
+  overflow:visible;
+}
+.many-warnings .hero-icon > svg:first-child {
+  height:100px;
+  transform:translateY(2px);
+}
