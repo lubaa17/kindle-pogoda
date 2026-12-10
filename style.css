@@ -262,3 +262,8 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
   height:100px;
   transform:translateY(2px);
 }
+
+
+.rooms .rcell:not(.zcell) { position:relative; justify-content:center; gap:4px; isolation:isolate; }
+.rooms .rcell > .room-icon { position:absolute; width:70%; height:86%; opacity:.12; z-index:-1; }
+.rooms .rcell:not(.zcell) > b { font-size:17px; }
