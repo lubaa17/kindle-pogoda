@@ -12,7 +12,7 @@ import datetime
 from calendar_pl import names_for, occasions, public_holiday
 from device_readings import device_readings
 from imgw_warnings import fetch_warnings
-from transit import departure_board
+from transit import departure_board, departure_window_start
 from warning_icons import warning_icon
 from room_comfort import room_alerts
 from zoneinfo import ZoneInfo
@@ -654,7 +654,9 @@ def build_html():
                              f'<b>{label}</b></div>{" ".join(times)}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
-    mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
+    mzk_hour = departure_window_start(now).hour
+    dense_mzk = " mzk-evening" if mzk_hour >= 19 or mzk_hour < 5 else ""
+    mzk_html = f'<div class="mzk{dense_mzk}">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
     rooms_size = ' style="height:290px"' if not mzk_parts else ''
 
     def room(key, default):
@@ -952,6 +954,37 @@ def build_html():
           }}
           const trips = [...column.querySelectorAll('.mzk-trip')];
           if (!trips.length) continue;
+          if (mzk.classList.contains('mzk-evening')) {{
+            // Preserve each departure time. Try a tighter layout before dropping direction text.
+            column.style.fontSize = '9px';
+            column.style.lineHeight = '9px';
+            column.style.display = 'flex';
+            column.style.flexWrap = 'wrap';
+            column.style.alignContent = 'flex-start';
+            column.style.columnGap = '4px';
+            const heading = column.querySelector('.mzk-heading');
+            heading.style.flexBasis = '100%';
+            heading.style.height = '11px';
+            heading.querySelector('svg').style.height = '11px';
+            for (const trip of trips) {{
+              trip.style.height = '9px';
+              trip.style.flexShrink = '0';
+              const badge = trip.querySelector('.badge');
+              badge.style.fontSize = '9px';
+              badge.style.paddingInline = '1px';
+            }}
+            directions.forEach((direction, i) => {{ direction.textContent = full[i]; }});
+            if (column.scrollHeight <= limit) continue;
+
+            for (const direction of directions) direction.hidden = true;
+            if (column.scrollHeight <= limit) {{
+              for (const direction of directions) {{
+                direction.hidden = false;
+                if (column.scrollHeight > limit) direction.hidden = true;
+              }}
+              continue;
+            }}
+          }}
           const more = document.createElement('span');
           column.append(more);
           let hidden = 0;
