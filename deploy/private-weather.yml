@@ -2,8 +2,14 @@ name: Prywatna stacja Kindle
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/private-weather.yml']
   schedule:
-    - cron: '50 4-22 * * *'
+    - cron: '20 5,10-17 * * *'
+      timezone: Europe/Warsaw
+    - cron: '50 0,5-23 * * *'
+      timezone: Europe/Warsaw
 
 permissions:
   contents: write
@@ -24,7 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lubaa17/kindle-pogoda
-          ref: kindle-2.0-final
+          ref: alfa-czytnik-10-grudnia
           path: station
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -45,15 +51,16 @@ jobs:
       - name: Pobranie pomiarów Tuya
         working-directory: station
         env:
-          TUYA_STATE_REPO: ${{ vars.TUYA_STATE_REPO }}
+          TUYA_STATE_REPO: lubaa17/kindle-tuya-state
           TUYA_STATE_PAT: ${{ secrets.TUYA_STATE_PAT }}
         run: python tuya_readings.py --output "$RUNNER_TEMP/tuya-readings.json"
       - name: Generowanie obrazu
         working-directory: station
         env:
           TUYA_READINGS_FILE: ${{ runner.temp }}/tuya-readings.json
-          KINDLE_CHILD_BIRTH_DATE: ${{ vars.KINDLE_CHILD_BIRTH_DATE }}
-          KINDLE_HOURLY_DISPLAY: '1'
+          KINDLE_CHILD_BIRTH_DATE: ${{ vars.KINDLE_CHILD_BIRTH_DATE || '2027-03-03' }}
+          KINDLE_LOCAL_DISPLAY: '1'
+          KINDLE_SCHEDULE_CRON: ${{ github.event.schedule }}
         run: python weather_station.py
       - name: Zapis obrazu w prywatnym repozytorium
         working-directory: output
