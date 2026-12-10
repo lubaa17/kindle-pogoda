@@ -77,7 +77,37 @@ def hourly_display():
     return os.getenv("KINDLE_HOURLY_DISPLAY") == "1"
 
 
+LOCAL_DISPLAY_MINUTES = (0, 60, 330, *range(360, 600, 60), *range(600, 1080, 30),
+                         *range(1080, 1440, 60))
+
+
+def local_display_slot(now):
+    cron = os.getenv("KINDLE_SCHEDULE_CRON", "").split()
+    if not cron:
+        return now
+    minute = int(cron[0])
+    hours = set()
+    for part in cron[1].split(","):
+        start, sep, end = part.partition("-")
+        hours.update(range(int(start), int(end or start) + 1))
+    scheduled = now.replace(minute=minute, second=0, microsecond=0)
+    while scheduled > now or scheduled.hour not in hours:
+        scheduled -= timedelta(hours=1)
+    target = scheduled + timedelta(minutes=10)
+    # A heavily delayed run should use the current time for its departures.
+    return target if next_local_display(target) > now else now
+
+
+def next_local_display(now):
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return next(midnight + timedelta(days=day, minutes=minute)
+                for day in (0, 1) for minute in LOCAL_DISPLAY_MINUTES
+                if midnight + timedelta(days=day, minutes=minute) > now)
+
+
 def departure_window_start(now):
+    if os.getenv("KINDLE_LOCAL_DISPLAY") == "1":
+        return local_display_slot(now)
     if hourly_display() and now.minute >= 50:
         utc = now.astimezone(timezone.utc)
         return (utc.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)).astimezone(now.tzinfo)
@@ -97,6 +127,8 @@ def refresh_minutes():
 
 
 def next_update(now):
+    if os.getenv("KINDLE_LOCAL_DISPLAY") == "1":
+        return next_local_display(now)
     utc = now.astimezone(timezone.utc)
     midnight = datetime.combine(utc.date(), time(), timezone.utc)
     hours = range(5, 24) if hourly_display() else range(4, 23)
@@ -275,7 +307,8 @@ def departure_board(now):
     current = now.astimezone(timezone.utc)
     minutes = refresh_minutes()
     intervals = zip(minutes, (*minutes[1:], minutes[0] + 60))
-    short_end = min(end, current + timedelta(minutes=max(b - a for a, b in intervals)))
+    short_end = (end if os.getenv("KINDLE_LOCAL_DISPLAY") == "1" else
+                 min(end, current + timedelta(minutes=max(b - a for a, b in intervals))))
     result = [[], [], []]
     unavailable = [False, False, False]
     try:
