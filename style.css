@@ -264,6 +264,22 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 }
 
 
-.rooms .rcell:not(.zcell) { position:relative; justify-content:center; gap:4px; isolation:isolate; }
-.rooms .rcell > .room-icon { position:absolute; width:70%; height:86%; opacity:.12; z-index:-1; }
-.rooms .rcell:not(.zcell) > b { font-size:17px; }
+/* Keep the Moon's fallback within the same column as its illustration. */
+.astro .moon-placeholder { flex:0 0 64px; text-align:center; font-size:10px; }
+.astro .astro-txt { min-width:0; }
+.moon-bar { grid-template-columns:1fr 1fr 1.28fr; padding-inline:0; }
+.moon-bar .sitem { gap:3px; font-size:10px; line-height:12px; font-weight:700; }
+.moon-bar .sitem + .sitem { border-left:1px solid #999; }
+.moon-bar .sitem > svg, .moon-bar .moon-duration > svg { width:17px; height:17px; flex:none; }
+.moon-bar .sitem b { font-size:14px; line-height:16px; }
+.rooms .rcell:not(.zcell) {
+  position:relative; justify-content:center; gap:3px; padding:4px;
+  isolation:isolate;
+}
+.right-col .rooms .rcell > .room-icon {
+  position:absolute; inset:7% 15%; width:70%; height:86%; opacity:.12; z-index:-1;
+}
+.room-values { display:grid; justify-items:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.room-temperature { font-size:25px; line-height:1.04; }
+.room-humidity { font-size:21px; line-height:1.08; }
+.room-humidity .humidity-drop { width:14px; height:16px; }
