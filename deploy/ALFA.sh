@@ -4,7 +4,7 @@ BASE=/mnt/us
 LOG="$BASE/alfa_test.log"
 TMP="$BASE/weather.tmp"
 exec 3>>"$LOG"
-log() { printf '%s pid=%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$" "$*" >&3; }
+log() { printf '%s pid=%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$$" "$*" >&3; }
 if command -v flock >/dev/null 2>&1; then
     exec 9>/tmp/alfa.lock
     if ! flock -n 9; then
