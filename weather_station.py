@@ -533,13 +533,14 @@ def build_html():
     if any(value is not None for value in (visibility, cloud_cover, uv)):
         weather_details = (f'<span class="metric-visibility">{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>'
                            f' <span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
-                           f' <span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>')
+                           + ('' if uv == 0 else f' <span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>'))
     dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
     overview_ring = precipitation_overview(now, w.get("month_conditions"), daily.get("weather_code") or ())
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
     p_sum = sum(amounts) if all(v is not None for v in amounts) else None
+    sum_label = "" if p_sum == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
     p_prob = max(probs) if all(v is not None for v in probs) else None
     p_type = desc_pl if wmo is not None and wmo >= 51 else "Brak opadów" if wmo is not None else "Brak danych"
     def clock(v):
@@ -579,7 +580,7 @@ def build_html():
 
     dni_s = ("PON", "WTO", "ŚRO", "CZW", "PIĄ", "SOB", "NIE")
     days_html = ""
-    for d in range(7):
+    for d in range(1, 8):
         forecast_date = now.date() + datetime.timedelta(days=d)
         wd = forecast_date.weekday()
         d_cls = "dcol sat" if wd == 5 else ("dcol sun" if wd == 6 else "dcol")
@@ -604,7 +605,7 @@ def build_html():
             f'<div class="{d_cls}"{holiday_title}><div class="dhead"><div class="dname">{dni_s[wd]}</div>'
             f'<time class="ddate" datetime="{forecast_date:%Y-%m-%d}">{forecast_date:%d.%m}</time></div>'
             f'<div class="dtemp"><b>{fmt(tmax,"°")}</b><span>/{fmt(tmin,"°")}</span></div>'
-            f'{weather_svg(dc, tmax, 40, daily_detail)}{d_bar}<div class="ddesc">{fmt(d_psum," mm",1)}</div>'
+            f'{weather_svg(dc, tmax, 40, daily_detail)}{d_bar}<div class="ddesc">{"" if d_psum == 0 else fmt(d_psum," mm",1)}</div>'
             f'<div class="ddesc">{short_d}</div></div>'
         )
 
@@ -695,7 +696,7 @@ def build_html():
         {warning_strip}
         <div class="det">{overview_ring}
           <div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>
-          <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b> &bull; Suma: <b>{fmt(p_sum," mm",1)}</b></div>
+          <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b>{sum_label}</div>
           <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
           <div class="paired"><span>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b></span> &bull; <span>Wilgotność: <b>{humidity_display(hum)}</b></span></div>
           <div class="air-biomet{' weather-extra' if weather_details else ''}"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
@@ -904,6 +905,22 @@ def build_html():
             layoutMetrics();
           }}
         }} else layoutMetrics();
+        const det = document.querySelector('.det');
+        if (det && !document.querySelector('.many-warnings') && !det.querySelector('.pollen-row:not(:empty)')) {{
+          det.style.fontSize = '13px';
+          layoutMetrics();
+          const ringBox = document.querySelector('.week-ring.ring-visible')?.getBoundingClientRect();
+          const collision = [...det.querySelectorAll('span, b')].some(el => {{
+            if (el.closest('.week-ring')) return false;
+            const r = el.getBoundingClientRect();
+            return r.right > det.getBoundingClientRect().right || (ringBox && r.top < ringBox.bottom &&
+              r.bottom > ringBox.top && r.right > ringBox.left && r.left < ringBox.right);
+          }});
+          if (collision || document.querySelector('.days').getBoundingClientRect().bottom >
+              (document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600)) {{
+            det.style.fontSize = ''; layoutMetrics();
+          }}
+        }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');
