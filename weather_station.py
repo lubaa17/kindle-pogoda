@@ -542,7 +542,11 @@ def build_html():
     p_sum = sum(amounts) if all(v is not None for v in amounts) else None
     sum_label = "" if p_sum == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
     p_prob = max(probs) if all(v is not None for v in probs) else None
-    p_type = desc_pl if wmo is not None and wmo >= 51 else "Brak opadów" if wmo is not None else "Brak danych"
+    no_current_precipitation = wmo in (0, 1, 2, 3, 45, 48)
+    precipitation_row = ""
+    if not no_current_precipitation:
+        p_type = "Brak danych" if wmo is None else desc_pl
+        precipitation_row = (f'<div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>')
     def clock(v):
         return datetime.datetime.fromisoformat(v).strftime("%H:%M") if v else "—"
     sr = clock(nth(daily.get("sunrise", ()), 0))
@@ -695,7 +699,7 @@ def build_html():
         <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
         <div class="det">{overview_ring}
-          <div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>
+          {precipitation_row}
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b>{sum_label}</div>
           <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
           <div class="paired"><span>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b></span> &bull; <span>Wilgotność: <b>{humidity_display(hum)}</b></span></div>
@@ -878,48 +882,45 @@ def build_html():
             }}
           }};
         }}
-        const ring = document.querySelector('.week-ring');
-        if (ring) {{
-          const details = ring.parentElement;
-          const range = document.createRange();
-          const fits = () => {{
-            const box = ring.getBoundingClientRect();
-            const rows = [...details.children].filter(row => row !== ring);
-            const hits = rows.some(row => {{
-              range.selectNodeContents(row);
-              return [...range.getClientRects()].some(r => r.width && r.height &&
-                r.top < box.bottom && r.bottom > box.top && r.right > box.left - 2 && r.left < box.right);
-            }});
-            const limit = document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600;
-            return !hits && box.bottom <= document.querySelector('.sun-bar').getBoundingClientRect().top &&
-              [...document.querySelectorAll('.days, .dcol > *')].every(el => el.getBoundingClientRect().bottom <= limit + 1);
-          }};
-          ring.classList.add('ring-visible');
-          layoutMetrics();
-          if (!fits()) {{
-            ring.classList.add('ring-compact');
-            layoutMetrics();
+        const det = document.querySelector('.det');
+        const ring = det.querySelector('.week-ring');
+        const range = document.createRange();
+        const fits = () => {{
+          const panel = det.getBoundingClientRect();
+          const sunTop = document.querySelector('.sun-bar').getBoundingClientRect().top;
+          const ringBox = ring?.classList.contains('ring-visible') ? ring.getBoundingClientRect() : null;
+          if (ringBox && ringBox.bottom > sunTop) return false;
+          for (const row of det.children) {{
+            if (row === ring) continue;
+            range.selectNodeContents(row);
+            for (const r of range.getClientRects()) {{
+              if (!r.width || !r.height) continue;
+              if (r.right > panel.right + 1 || r.bottom > sunTop + 1 ||
+                  (ringBox && r.top < ringBox.bottom && r.bottom > ringBox.top &&
+                   r.right > ringBox.left - 2 && r.left < ringBox.right)) return false;
+            }}
           }}
+          const limit = document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600;
+          return [...document.querySelectorAll('.days, .dcol > *')]
+            .every(el => el.getBoundingClientRect().bottom <= limit + 1);
+        }};
+        if (ring) ring.classList.add('ring-visible');
+        layoutMetrics();
+        if (ring && !fits()) {{
+          ring.classList.add('ring-compact');
+          layoutMetrics();
           if (!fits()) {{
             ring.classList.remove('ring-visible', 'ring-compact');
             layoutMetrics();
           }}
-        }} else layoutMetrics();
-        const det = document.querySelector('.det');
-        if (det && !document.querySelector('.many-warnings') && !det.querySelector('.pollen-row:not(:empty)')) {{
-          det.style.fontSize = '13px';
+        }}
+        const fontSizes = {str([14, 13] if no_current_precipitation else [13])};
+        for (const size of fontSizes) {{
+          det.style.fontSize = size + 'px';
           layoutMetrics();
-          const ringBox = document.querySelector('.week-ring.ring-visible')?.getBoundingClientRect();
-          const collision = [...det.querySelectorAll('span, b')].some(el => {{
-            if (el.closest('.week-ring')) return false;
-            const r = el.getBoundingClientRect();
-            return r.right > det.getBoundingClientRect().right || (ringBox && r.top < ringBox.bottom &&
-              r.bottom > ringBox.top && r.right > ringBox.left && r.left < ringBox.right);
-          }});
-          if (collision || document.querySelector('.days').getBoundingClientRect().bottom >
-              (document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600)) {{
-            det.style.fontSize = ''; layoutMetrics();
-          }}
+          if (fits()) break;
+          det.style.removeProperty('font-size');
+          layoutMetrics();
         }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
