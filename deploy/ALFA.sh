@@ -18,7 +18,6 @@ LAST_FRAME=
 LAST_BAT=unset
 FIRST=1
 while :; do
-CHANGED=0
 log "CYCLE START"
 CYCLE_START=$(date +%s)
 for tool in fbink convert magick python python3; do
@@ -33,6 +32,10 @@ if command -v lipc-get-prop >/dev/null 2>&1; then
 fi
 if command -v ip >/dev/null 2>&1; then ip route >&3 2>/dev/null; fi
 # Allow the network to reconnect after resume.
+LOCAL_HM=$(TZ='CET-1CEST,M3.5.0,M10.5.0/3' date '+%H%M')
+if [ "${LOCAL_HM#0}" -gt 100 ] && [ "${LOCAL_HM#0}" -lt 530 ]; then
+    log "NIGHT PAUSE - retaining local image"
+else
 sleep 10
 TOKEN=$(tr -d '\r\n' < "$BASE/alfa_token.txt" | sed 's/^\xef\xbb\xbf//')
 if [ -n "$TOKEN" ] && command -v curl >/dev/null 2>&1; then
@@ -42,7 +45,6 @@ if [ -n "$TOKEN" ] && command -v curl >/dev/null 2>&1; then
             if cmp -s "$TMP" "$BASE/weather.png"; then
                 log "DOWNLOAD OK - unchanged"
             elif mv "$TMP" "$BASE/weather.png"; then
-                CHANGED=1
                 log "DOWNLOAD OK - new image"
             else
                 log "SAVE FAILED"
@@ -57,6 +59,7 @@ else
     log "TOKEN EMPTY OR CURL MISSING"
 fi
 unset TOKEN
+fi
 rm -f "$TMP"
 BAT=$(cat /sys/class/power_supply/max77696-battery/capacity 2>/dev/null)
 case "$BAT" in ''|*[!0-9]*) BAT=$(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null);; esac
@@ -86,16 +89,29 @@ if [ -n "$FRAME" ]; then
         fi
     fi
 fi
-# UTC slots 04:45 through 22:45; first cycle runs immediately.
+# Use Polish local time even on a Kindle configured to display UTC.
 NOW=$(date +%s)
-DUE=$((NOW / 3600 * 3600 + 2700))
-[ "$DUE" -gt "$NOW" ] || DUE=$((DUE + 3600))
-while :; do
-    H=$((DUE / 3600 % 24))
-    [ "$H" -ge 4 ] && [ "$H" -le 22 ] && break
-    DUE=$((DUE + 3600))
-done
-log "NEXT UTC epoch=$DUE"
+LOCAL=$(TZ='CET-1CEST,M3.5.0,M10.5.0/3' date '+%H %M %S')
+set -- $LOCAL
+HOUR=${1#0}
+MINUTE=${2#0}
+SECOND=${3#0}
+case "${HOUR:-0}" in
+    1|2|3|4) WAIT_MINUTES=$((330 - 60 * HOUR - MINUTE));;
+    5) if [ "$MINUTE" -lt 30 ]; then WAIT_MINUTES=$((30 - MINUTE)); else WAIT_MINUTES=$((60 - MINUTE)); fi;;
+    10|11|12|13|14|15|16|17) WAIT_MINUTES=$((30 - MINUTE % 30));;
+    *) WAIT_MINUTES=$((60 - MINUTE));;
+esac
+DUE=$((NOW + 60 * WAIT_MINUTES - SECOND))
+# The overnight wait can cross the CET/CEST change.
+if [ "$WAIT_MINUTES" -gt 60 ]; then
+    ARRIVAL_HOUR=$(TZ='CET-1CEST,M3.5.0,M10.5.0/3' date -d "@$DUE" +%H 2>/dev/null)
+    case "$ARRIVAL_HOUR" in
+        04) DUE=$((DUE + 3600));;
+        06) DUE=$((DUE - 3600));;
+    esac
+fi
+log "NEXT epoch=$DUE"
 while :; do
     NOW=$(date +%s)
     REMAIN=$((DUE - NOW))
