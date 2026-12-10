@@ -4,8 +4,17 @@ BASE=/mnt/us
 LOG="$BASE/alfa_test.log"
 TMP="$BASE/weather.tmp"
 exec 3>>"$LOG"
-log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$*" >&3; }
-log "START pid=$$"
+log() { printf '%s pid=%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$" "$*" >&3; }
+if command -v flock >/dev/null 2>&1; then
+    exec 9>/tmp/alfa.lock
+    if ! flock -n 9; then
+        log "START skipped - another ALFA instance holds the lock"
+        exit 1
+    fi
+else
+    log "INSTANCE LOCK unavailable - flock missing"
+fi
+log "START"
 for p in /sys/class/rtc/rtc*/wakealarm /sys/power/state; do
     [ -e "$p" ] && log "AVAILABLE $p"
 done
@@ -127,7 +136,7 @@ while :; do
     if [ "$REMAIN" -lt 10 ]; then sleep "$REMAIN"; continue; fi
     ALARM=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null)
     if [ -n "$ALARM" ] && [ "$ALARM" != 0 ]; then
-        log "RTC ALARM EXISTS - waiting without overwrite"
+        log "RTC ALARM EXISTS alarm_epoch=$ALARM target_epoch=$DUE current_epoch=$NOW - waiting without overwrite"
         sleep 30
         continue
     fi
