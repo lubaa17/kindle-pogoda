@@ -68,12 +68,20 @@ FRAME=$(cksum < "$BASE/weather.png" 2>/dev/null) || FRAME=
 if [ -z "$FRAME" ] && [ -s "$BASE/weather.png" ]; then FRAME="cycle-$CYCLE_START"; fi
 if [ -n "$FRAME" ]; then
     if [ "$FIRST" = 1 ] || [ "$FRAME" != "$LAST_FRAME" ]; then
-        if eips -g "$BASE/weather.png" -w gc16 -f >&3 2>&1 ||
-           eips -g "$BASE/weather.png" >&3 2>&1; then
+        DISPLAY_MODE=failed
+        if eips -g "$BASE/weather.png" -w gc16 -f >&3 2>&1; then
+            DISPLAY_MODE=full-gc16
+        else
+            log "DISPLAY full-gc16 failed - trying regular refresh"
+            if eips -g "$BASE/weather.png" >&3 2>&1; then
+                DISPLAY_MODE=regular
+            fi
+        fi
+        if [ "$DISPLAY_MODE" != failed ]; then
             LAST_FRAME=$FRAME
             FIRST=0
             LAST_BAT=unset
-            log "DISPLAY accepted checksum/bytes=$FRAME"
+            log "DISPLAY accepted mode=$DISPLAY_MODE checksum/bytes=$FRAME"
         else
             FIRST=1
             log "DISPLAY FAILED checksum/bytes=$FRAME"
