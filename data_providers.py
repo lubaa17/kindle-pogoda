@@ -136,7 +136,7 @@ def fetch_daily_forecast(today, *, monthly=True):
             'latitude': LAT, 'longitude': LON, 'timezone': TIMEZONE,
             'daily': ','.join(FORECAST_FIELDS),
             'past_days': today.day - 1 if monthly else 0,
-            'forecast_days': MONTH_FORECAST_DAYS if monthly else 7,
+            'forecast_days': MONTH_FORECAST_DAYS if monthly else 8,
         })['daily']
     except (requests.RequestException, KeyError, TypeError, ValueError) as e:
         print(f'Prognoza dzienna Open-Meteo: {e}')
@@ -145,7 +145,7 @@ def fetch_daily_forecast(today, *, monthly=True):
 
 def fill_daily(target, source, today, *, replace=False):
     indices = {day: index for index, day in enumerate(source.get('time') or [])}
-    for offset in range(7):
+    for offset in range(8):
         day = (today + datetime.timedelta(days=offset)).isoformat()
         if day not in indices:
             continue
@@ -159,7 +159,7 @@ def fill_daily(target, source, today, *, replace=False):
 
 def blank(now):
     base = now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
-    return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*7 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
+    return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*8 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
 
 def open_meteo(now):
     j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover','visibility')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day','relative_humidity_2m')),'wind_speed_unit':'kmh'})
@@ -180,9 +180,9 @@ def open_meteo(now):
     out['hourly']['bar_context'] = [context(idx+i-1) for i in range(12)]
     out['current']['context'] = om_context(out['current']['weather_code'],
         *(number(c.get(k)) for k in ('rain','showers','snowfall','is_day','cloud_cover','visibility','relative_humidity_2m')))
-    out['daily']['context'] = [None]*7
+    out['daily']['context'] = [None]*8
     out['pressure_previous']=number(nth(h.get('pressure_msl',[]),idx-3)) if idx>=3 else None
-    for d in range(7):
+    for d in range(8):
         day=now.date()+datetime.timedelta(days=d)
         ids=[i for i,t in enumerate(times) if t.astimezone(TZ).date()==day]
         # Open-Meteo precipitation is the preceding hour: assign by interval start.
@@ -206,7 +206,7 @@ def met_weather(now):
     out=blank(now); base=now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
     if not rows or min(abs((t-now).total_seconds()) for t in rows)>3600: raise ValueError('Brak aktualnej prognozy MET')
     out['hourly']['context'] = []
-    out['daily']['context'] = [None]*7
+    out['daily']['context'] = [None]*8
     for i in range(12):
         r=rows.get(base+datetime.timedelta(hours=i),{}); a=r.get('instant',{}).get('details',{}); n=r.get('next_1_hours',{})
         out['hourly']['context'].append(met_context(n.get('summary', {}).get('symbol_code')))
@@ -219,7 +219,7 @@ def met_weather(now):
     prev = rows.get(base-datetime.timedelta(hours=1), {}).get('next_1_hours', {}).get('summary', {}).get('symbol_code')
     out['hourly']['bar_context'] = [met_context(prev)] + out['hourly']['context'][:-1]
     out['hourly']['precipitation_code'] = [met_to_wmo(prev)] + out['hourly']['weather_code'][:-1]
-    for d in range(7):
+    for d in range(8):
         day=now.date()+datetime.timedelta(days=d); rr=[(t,r) for t,r in sorted(rows.items()) if t.astimezone(TZ).date()==day]
         temps=[number(r.get('instant',{}).get('details',{}).get('air_temperature')) for t,r in rr]; temps=[v for v in temps if v is not None]
         if temps and len(temps)==len(rr) and rr[0][0].astimezone(TZ).hour==0 and rr[-1][0].astimezone(TZ).hour>=18:
@@ -299,7 +299,7 @@ def fetch_weather(now):
         save_cache(now, out)
     elif live and not (cached and cached.get('forecast_cache')):
         out['forecast_cache'] = {field: out['daily'][field] for field in FORECAST_FIELDS}
-        out['forecast_cache']['time'] = [(today + datetime.timedelta(days=i)).isoformat() for i in range(7)]
+        out['forecast_cache']['time'] = [(today + datetime.timedelta(days=i)).isoformat() for i in range(8)]
         save_cache(now, out)
     out['parameter_sources']={k:out['source'] for k in CURRENT}
     try:
@@ -307,7 +307,7 @@ def fetch_weather(now):
             out['current'][k]=v; out['parameter_sources'][k]=source
             if k=='temperature_2m': out['temperature_source']=source
     except Exception as e: print(f'IMGW: {e}')
-    for d in range(7):
+    for d in range(8):
         try:
             day=now.date()+datetime.timedelta(days=d); obs=ephem.Observer(); obs.lat,obs.lon=str(LAT),str(LON)
             obs.date=datetime.datetime.combine(day,datetime.time(),TZ).astimezone(UTC).replace(tzinfo=None)
@@ -317,7 +317,7 @@ def fetch_weather(now):
                                                               daily.get('weather_code') or [])))
     complete_days = sum(all(out['daily'][field][i] is not None
                             for field in ('temperature_2m_max', 'temperature_2m_min',
-                                          'precipitation_sum', 'weather_code')) for i in range(7))
+                                          'precipitation_sum', 'weather_code')) for i in range(1, 8))
     print(f'Prognoza dzienna: komplet danych dla {complete_days}/7 dni.')
     return out
 
