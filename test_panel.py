@@ -24,7 +24,7 @@ def render(label,phase=phases[5],code=99,temp=-12,load=2,z='Lew',custom_events=N
   w['month_conditions'] = d.month_conditions(
    today, {(first + datetime.timedelta(days=i)).isoformat(): [3, 61, 99][i % 3]
            for i in range(today.day + d.MONTH_FORECAST_DAYS - 1)})
- w['daily'].update(weather_code=[99,75,68,65,45,2,0],temperature_2m_max=[-10,-2,3,12,21,30,35],temperature_2m_min=[-24,-15,-5,0,8,15,20],precipitation_sum=[40,25,12,35,0,0,0] if load else [0]*7,sunrise=['2026-09-26T06:22']*7,sunset=['2026-09-26T18:12']*7)
+ w['daily'].update(weather_code=[0,99,75,68,65,45,2,0],temperature_2m_max=[4,-10,-2,3,12,21,30,35],temperature_2m_min=[0,-24,-15,-5,0,8,15,20],precipitation_sum=[0,40,25,12,35,0,0,0] if load else [0]*8,sunrise=['2026-09-26T06:22']*8,sunset=['2026-09-26T18:12']*8)
  if hourly_codes is not None:
   w["hourly"]["weather_code"] = hourly_codes
   w["hourly"]["precipitation_code"] = hourly_codes
@@ -370,7 +370,7 @@ if "--precipitation-preview" in sys.argv:
   tiles = page.select(".days > .dcol")
   assert len(tiles) == 7
   for index, tile in enumerate(tiles):
-   day = now.date() + datetime.timedelta(days=index)
+   day = now.date() + datetime.timedelta(days=index+1)
    expected_weekend = {5: {"sat"}, 6: {"sun"}}.get(day.weekday(), set())
    classes = set(tile["class"])
    assert tile.select_one("time.ddate")["datetime"] == day.isoformat()
