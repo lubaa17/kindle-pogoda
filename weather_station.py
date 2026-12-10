@@ -252,7 +252,7 @@ def weather_svg(code, temp_c=15, size=60, context=None):
     return f'<svg width="{size}" height="{size}" viewBox="0 0 64 64">{body}</svg>'
 
 def realistic_moon_img(illum, waxing, size=82):
-    if illum is None: return '<span>Brak danych Księżyca</span>'
+    if illum is None: return '<span class="moon-placeholder">Brak danych Księżyca</span>'
     from pathlib import Path
     from PIL import ImageOps
     root = Path(__file__).resolve().parent
@@ -260,7 +260,7 @@ def realistic_moon_img(illum, waxing, size=82):
     if not source.exists():
         source = root / 'moon.png'
     if not source.exists():
-        return '<span>Brak obrazu Księżyca</span>'
+        return '<span class="moon-placeholder">Brak obrazu Księżyca</span>'
     # Original rim bounds, measured on the supplied 134 x 132 image.
     # Scale coordinates proportionally if the same asset is resized.
     im = Image.open(source).convert('RGBA')
@@ -720,9 +720,9 @@ def build_html():
           </div>
         </div>
         <div class="rooms"{rooms_size}>
-          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon{snapshot_label.get("living", "")}</div>{alerts["living"]}<b>{s_t} / {s_h}</b></div>
-          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia{snapshot_label.get("bedroom", "")}</div>{alerts["bedroom"]}<b>{sy_t} / {sy_h}</b></div>
-          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka{snapshot_label.get("child", "")}</div>{alerts["child"]}<b>{dz_t} / {dz_h}</b></div>
+          <div class="rcell">{battery_icons["living"]}{ui_icon('salon')}<div class="rtitle">Salon{snapshot_label.get("living", "")}</div>{alerts["living"]}<div class="room-values"><strong class="room-temperature">{s_t}</strong><strong class="room-humidity">{s_h}</strong></div></div>
+          <div class="rcell">{battery_icons["bedroom"]}{ui_icon('bed')}<div class="rtitle">Sypialnia{snapshot_label.get("bedroom", "")}</div>{alerts["bedroom"]}<div class="room-values"><strong class="room-temperature">{sy_t}</strong><strong class="room-humidity">{sy_h}</strong></div></div>
+          <div class="rcell">{battery_icons["child"]}{ui_icon('bear')}<div class="rtitle">Pokój dziecka{snapshot_label.get("child", "")}</div>{alerts["child"]}<div class="room-values"><strong class="room-temperature">{dz_t}</strong><strong class="room-humidity">{dz_h}</strong></div></div>
           <div class="rcell zcell {'has-retro' if retro_l else ''}">{zodiac_art(z_name_txt)}<div class="zname">{zodiac_svg(z_name_txt)} {z_name_txt}</div><div class="zdiv"></div>{retro_html}<div class="zmoon">{moon_phase_svg(illum, waxing)} {html_lib.escape(m_sign.removeprefix("☽ "))}</div></div>
         </div>
       </div>
