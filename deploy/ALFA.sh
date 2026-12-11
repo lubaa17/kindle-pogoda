@@ -113,29 +113,65 @@ done
 }
 WARSAW='CET-1CEST,M3.5.0,M10.5.0/3'
 API=https://api.github.com/repos/lubaa17/kindle-pogoda-prywatna
-fetch() {
-    curl -fLsS --connect-timeout 8 --max-time 25 -H "Authorization: Bearer $TOKEN" "$@"
+wait_wifi() {
+    command -v ip >/dev/null 2>&1 || return 0
+    ticks=0
+    while ! ip route 2>/dev/null | grep -q '^default .*dev wlan0'; do
+        if [ "$ticks" -ge 5 ]; then
+            log "WIFI route unavailable after 10s - trying HTTPS"
+            return
+        fi
+        sleep 2
+        ticks=$((ticks+1))
+    done
+}
+fetch_file() {
+    HTTP=$(curl -fLsS --connect-timeout 8 --max-time 25 -o "$2" -w '%{http_code}' \
+        -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github.raw+json' \
+        -H 'Cache-Control: no-cache' "$API/contents/$1?ref=main" 2>&3)
+    result=$?
+    if [ "$result" != 0 ]; then
+        log "FETCH $1 http=$HTTP curl=$result"
+        case "$HTTP" in 401|403) return 2;; esac
+        return 1
+    fi
 }
 sync_board() {
-    # Query the commit for this slot, then fetch its immutable PNG. A different
-    # cached image alone does not establish that the current slot was published.
-    SINCE=$(date -u -d "@$((SLOT - 600))" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null)
-    REF=main
-    if [ -n "$SINCE" ] && fetch "$API/commits?sha=main&path=weather.png&per_page=1&since=$SINCE" -o "$STATE/commit"; then
-        SHA=$(tr '[{,' '\n\n\n' < "$STATE/commit" | sed -n 's/^[[:space:]]*"sha":[[:space:]]*"\([0-9a-f]*\)".*/\1/p' | head -n 1)
-        [ "${#SHA}" -ne 40 ] || REF=$SHA
+    expected=
+    published_slot=
+    if fetch_file weather.meta "$STATE/meta"; then
+        read -r version published_slot generated crc size extra < "$STATE/meta" || return 1
+        case "$published_slot:$generated:$crc:$size" in *[!0-9:]*|:*|*:|*::*)
+            log "INVALID metadata"; return 1;;
+        esac
+        [ "$version" = v1 ] && [ -z "$extra" ] || return 1
+        expected="$crc $size"
+        if [ -f "$BASE/weather.png" ] && [ "$(cksum < "$BASE/weather.png")" = "$expected" ]; then
+            log "DOWNLOAD skipped - local image verified slot=$published_slot generated=$generated"
+            [ "$published_slot" -ge "$SLOT" ]
+            return
+        fi
+    else
+        status=$?
+        [ "$status" != 2 ] || return 2
+        [ "$HTTP" = 404 ] || return 1
+        log "LEGACY publication - freshness unknown"
     fi
-    fetch -H 'Accept: application/vnd.github.raw+json' "$API/contents/weather.png?ref=$REF" -o "$TMP" || return 1
+    fetch_file weather.png "$TMP" || return $?
+    if [ -n "$expected" ] && [ "$(cksum < "$TMP")" != "$expected" ]; then
+        log "PNG checksum mismatch - retaining last image"
+        return 1
+    fi
     SIG=$(od -An -tx1 -N8 "$TMP" | tr -d ' \n')
     END=$(tail -c 12 "$TMP" | od -An -tx1 | tr -d ' \n')
     [ "$SIG:$END" = 89504e470d0a1a0a:0000000049454e44ae426082 ] || { log "INVALID PNG"; return 1; }
     if cmp -s "$TMP" "$BASE/weather.png"; then
-        log "DOWNLOAD OK - unchanged ref=$REF"
+        log "DOWNLOAD OK - unchanged slot=${published_slot:-unknown}"
     else
         mv "$TMP" "$BASE/weather.png" || return 1
-        log "DOWNLOAD OK - new image ref=$REF"
+        log "DOWNLOAD OK - new image slot=${published_slot:-unknown}"
     fi
-    [ "$REF" != main ]
+    [ -n "$published_slot" ] && [ "$published_slot" -ge "$SLOT" ]
 }
 show_board() {
     BAT=$(cat /sys/class/power_supply/max77696-battery/capacity 2>/dev/null)
@@ -153,6 +189,11 @@ show_board() {
                 if eips -g "$BASE/weather.png" >&3 2>&1; then
                     DISPLAY_MODE=regular
                 fi
+            fi
+            if [ "$DISPLAY_MODE" = failed ]; then
+                log "DISPLAY retry from local PNG"
+                sleep 2
+                if eips -g "$BASE/weather.png" -w gc16 -f >&3 2>&1; then DISPLAY_MODE=retry-gc16; fi
             fi
             if [ "$DISPLAY_MODE" != failed ]; then
                 LAST_FRAME=$FRAME
@@ -211,7 +252,15 @@ else
     if [ -n "$TOKEN" ] && command -v curl >/dev/null 2>&1; then
         attempt=0
         while :; do
-            if sync_board; then confirmed=1; log "SYNC confirmed slot=$SLOT"; break; fi
+            wait_wifi
+            if sync_board; then
+                confirmed=1
+                log "SYNC confirmed slot=$SLOT"
+                break
+            else
+                status=$?
+            fi
+            if [ "$status" = 2 ]; then log "ACCESS denied - check token or GitHub limit"; break; fi
             show_board
             attempt=$((attempt+1))
             now=$(date +%s)
