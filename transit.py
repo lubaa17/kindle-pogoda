@@ -309,6 +309,10 @@ def departure_board(now):
     intervals = zip(minutes, (*minutes[1:], minutes[0] + 60))
     short_end = (end if os.getenv("KINDLE_LOCAL_DISPLAY") == "1" else
                  min(end, current + timedelta(minutes=max(b - a for a, b in intervals))))
+    # Keep the overnight bus visible even if the midnight publication is late.
+    if os.getenv("KINDLE_LOCAL_DISPLAY") == "1" and now.hour in (23, 0):
+        morning = now.date() + timedelta(days=int(now.hour == 23))
+        end = datetime.combine(morning, time(5, 30), tzinfo=now.tzinfo)
     result = [[], [], []]
     unavailable = [False, False, False]
     try:
