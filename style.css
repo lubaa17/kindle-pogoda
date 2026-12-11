@@ -69,7 +69,7 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .zmoon { font-size: 11px; color: #222; }
 .mzk { width: 780px; margin: 0 10px 6px; height: 42px; display: flex; gap: 6px; font-size: 11px; flex-shrink: 0; }
 .mzk-stop { flex: 1 1 0; min-width: 0; padding: 1px 7px; background: #DDD; border: 1px solid #BBB; border-radius: 9px; line-height: 12px; overflow: hidden; }
-.mzk-heading { display: flex; align-items: center; gap: 3px; white-space: nowrap; height: 14px; }
+.mzk-heading { display: flex; justify-content: center; align-items: center; gap: 3px; white-space: nowrap; height: 14px; }
 .mzk-notice { align-self: center; max-width: 100px; font-size: 10px; padding: 4px 6px; background: #DDD; border-radius: 6px; }
 .badge { border: 1px solid #111; border-radius: 3px; padding: 0 3px; font-weight: bold; font-size: 10px; background: #EAEAEA; }
 
@@ -216,7 +216,9 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .rcell > .sensor-battery { position:absolute; top:7px; right:8px; }
 .mzk-sparse { display:flex; flex-wrap:wrap; justify-content:center; align-content:center; gap:2px 6px; font-size:12px; line-height:13px; }
 .mzk-sparse .mzk-heading { flex-basis:100%; justify-content:center; }
-.mzk-sparse .mzk-heading b { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.mzk-heading b { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.mzk-one-row { text-align: center; }
+.mzk-sparse:not(.mzk-one-row) { justify-content: flex-start; }
 .mzk-sparse .mzk-trip { height:14px; }
 
 /* Satin tile surfaces, tuned for the final 16 grey levels. */
