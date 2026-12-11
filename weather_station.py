@@ -698,7 +698,7 @@ def build_html():
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in STORMS else ''}">{weather_svg(wmo, t_now, 192, detail)}{battery_icons["outdoor"]}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
-        <div class="det">{overview_ring}
+        <div class="det{' weather-extra' if weather_details else ''}">{overview_ring}
           {precipitation_row}
           <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b>{sum_label}</div>
           <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
@@ -813,76 +813,44 @@ def build_html():
         if (pollen && pollen.lastElementChild.getBoundingClientRect().height <= 28) {{
           pollen.classList.add('pollen-compact');
         }}
-        const metrics = document.querySelector('.air-biomet');
-        const items = [...metrics.children];
-        const balanceMetrics = () => {{
-          // Try the usual order first; short UV or visibility can share the air row.
-          const orders = [items];
-          for (const extra of metrics.querySelectorAll('.metric-uv, .metric-visibility, .dew-label')) {{
-            orders.push([items[0], extra, ...items.slice(1).filter(el => el !== extra)]);
+        const det = document.querySelector('.det');
+        if ((document.querySelector('.weather-notices')?.offsetHeight ?? 0) > 25) {{
+          det.closest('.left-col').classList.add('many-warnings');
+        }}
+        const units = [];
+        for (const group of [...det.children]) {{
+          if (group.matches('.week-ring, .pollen-row')) continue;
+          if (group.matches('.paired, .air-biomet')) {{
+            units.push(...group.children);
+          }} else {{
+            const unit = document.createElement('span');
+            unit.append(...group.childNodes);
+            units.push(unit);
           }}
-          function arrange(order) {{
-            metrics.replaceChildren(...order.flatMap(el => [el, ' ']));
-          }}
-          let best = items, bestCost = Infinity;
-          for (const order of orders) {{
-            arrange(order);
-            const lines = new Map();
-            for (const item of order) {{
-              const r = item.getBoundingClientRect();
-              const y = Math.round(r.top);
-              const row = lines.get(y) || {{count:0, end:0}};
-              row.count++;
-              row.end = r.right;
-              lines.set(y, row);
-            }}
-            const rows = [...lines.values()];
-            const singles = rows.filter(row => row.count === 1).length;
-            const ends = rows.map(row => row.end);
-            const cost = rows.length * 10000 + singles * 1000 + Math.max(...ends) - Math.min(...ends);
-            if (cost < bestCost) {{ best = order; bestCost = cost; }}
-          }}
-          arrange(best);
-        }};
-        let layoutMetrics = balanceMetrics;
-        const notices = document.querySelector('.weather-notices');
-        if (notices && notices.offsetHeight > 25) {{
-          document.querySelector('.left-col').classList.add('many-warnings');
-          const details = metrics.parentElement;
-          const units = [];
-          for (const row of [...details.children]) {{
-            if (row.matches('.week-ring, .pollen-row')) continue;
-            if (row === metrics || row.matches('.paired')) {{
-              units.push(...row.children);
-            }} else {{
-              const unit = document.createElement('span');
-              unit.append(...row.childNodes);
-              units.push(unit);
-            }}
-            row.remove();
-          }}
-          layoutMetrics = () => {{
-            details.querySelectorAll('.packed-row').forEach(row => row.remove());
-            const remaining = units.slice();
-            while (remaining.length) {{
-              const row = document.createElement('div');
-              row.className = 'packed-row';
-              details.insertBefore(row, pollen);
-              row.append(remaining.shift());
-              for (let i = 0; i < remaining.length;) {{
-                const unit = remaining[i];
-                row.append(unit);
-                if (unit.getBoundingClientRect().right <= row.getBoundingClientRect().right - 2) {{
-                  remaining.splice(i, 1);
-                }} else {{
-                  unit.remove();
-                  i++;
-                }}
+          group.remove();
+        }}
+        function layoutMetrics() {{
+          det.querySelectorAll('.packed-row').forEach(row => row.remove());
+          const pending = units.slice();
+          while (pending.length) {{
+            const row = document.createElement('div');
+            row.className = 'packed-row';
+            row.style.lineHeight = 'max(17px, 1.18em)';
+            det.insertBefore(row, pollen);
+            for (const unit of [...pending]) {{
+              row.append(unit);
+              if (unit.getBoundingClientRect().right <= row.getBoundingClientRect().right) {{
+                pending.splice(pending.indexOf(unit), 1);
+              }} else {{
+                unit.remove();
               }}
             }}
-          }};
+            if (!row.childElementCount) {{
+              row.style.clear = 'both';
+              row.append(pending.shift());
+            }}
+          }}
         }}
-        const det = document.querySelector('.det');
         const ring = det.querySelector('.week-ring');
         const range = document.createRange();
         const fits = () => {{
@@ -901,6 +869,7 @@ def build_html():
             }}
           }}
           const limit = document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600;
+          if (document.querySelector('.days').clientHeight < 134) return false;
           return [...document.querySelectorAll('.days, .dcol > *')]
             .every(el => el.getBoundingClientRect().bottom <= limit + 1);
         }};
@@ -914,7 +883,7 @@ def build_html():
             layoutMetrics();
           }}
         }}
-        const fontSizes = {str([14, 13] if no_current_precipitation else [13])};
+        const fontSizes = [16, 15, 14, 13, 12, 11];
         for (const size of fontSizes) {{
           det.style.fontSize = size + 'px';
           layoutMetrics();
