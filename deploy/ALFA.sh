@@ -42,6 +42,8 @@ OLD=$(cat "$ROT" 2>/dev/null) || exit 1
 trap cleanup EXIT
 trap 'exit 1' HUP TERM INT
 echo 0 > "$ROT" || exit 1
+FORCE_FILE="$BASE/ALFA-ODSWIEZ.txt"
+REPAIR_NEXT=0
 LAST_FRAME=
 LAST_BAT=unset
 FIRST=1
@@ -87,6 +89,7 @@ wait_until() {
     DUE=$1
     set_target "$DUE"
 while :; do
+    if [ "${2:-}" = scheduled ] && [ -f "$FORCE_FILE" ]; then break; fi
     NOW=$(date +%s)
     REMAIN=$((DUE - NOW))
     [ "$REMAIN" -gt 0 ] || break
@@ -146,7 +149,7 @@ sync_board() {
         esac
         [ "$version" = v1 ] && [ -z "$extra" ] || return 1
         expected="$crc $size"
-        if [ -f "$BASE/weather.png" ] && [ "$(cksum < "$BASE/weather.png")" = "$expected" ]; then
+        if [ "$FORCE_FETCH" = 0 ] && [ -f "$BASE/weather.png" ] && [ "$(cksum < "$BASE/weather.png")" = "$expected" ]; then
             log "DOWNLOAD skipped - local image verified slot=$published_slot generated=$generated"
             [ "$published_slot" -ge "$SLOT" ]
             return
@@ -171,6 +174,7 @@ sync_board() {
         mv "$TMP" "$BASE/weather.png" || return 1
         log "DOWNLOAD OK - new image slot=${published_slot:-unknown}"
     fi
+    if [ "$FORCE_FETCH" = 1 ]; then FIRST=1; FORCE_FETCH=0; fi
     [ -n "$published_slot" ] && [ "$published_slot" -ge "$SLOT" ]
 }
 show_board() {
@@ -241,11 +245,19 @@ case "$h" in
     5|10|11|12|13|14|15|16|17) [ "$m" -lt 30 ] || age=$((age-1800));;
 esac
 SLOT=$((CYCLE_START-age))
-if [ "$hm" -ge 112 ] && [ "$hm" -lt 530 ]; then
+manual=0
+if [ -f "$FORCE_FILE" ] && rm "$FORCE_FILE"; then manual=1; fi
+if [ "$manual" = 0 ] && [ "$hm" -ge 112 ] && [ "$hm" -lt 530 ]; then
     log "NIGHT PAUSE - retaining local image"
 else
     if [ "$hm" -ge 100 ] && [ "$hm" -lt 112 ] ||
        [ "$hm" -ge 530 ] && [ "$hm" -lt 600 ]; then FIRST=1; fi
+    FORCE_FETCH=$REPAIR_NEXT
+    if [ "$manual" = 1 ]; then FORCE_FETCH=1; fi
+    if [ "$FORCE_FETCH" = 1 ]; then
+        log "FORCE fetch and full redraw manual=$manual"
+        FIRST=1
+    fi
     TOKEN=$(tr -d '\r\n' < "$BASE/alfa_token.txt")
     TOKEN=${TOKEN#"$(printf '\357\273\277')"}
     confirmed=0
@@ -271,6 +283,7 @@ else
             wait_until "$retry"
         done
     fi
+    if [ "$confirmed" = 1 ]; then REPAIR_NEXT=0; else REPAIR_NEXT=1; fi
     [ "$confirmed" = 1 ] || log "SYNC unconfirmed slot=$SLOT - keeping latest available image"
     unset TOKEN
 fi
@@ -299,5 +312,5 @@ if [ "$WAIT_MINUTES" -gt 60 ]; then
     esac
 fi
 log "NEXT epoch=$DUE"
-wait_until "$DUE"
+wait_until "$DUE" scheduled
 done
