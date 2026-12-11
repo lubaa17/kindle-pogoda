@@ -966,6 +966,13 @@ def build_html():
             if (column.scrollHeight > limit) direction.textContent = short;
           }}
         }}
+        for (const column of groups) {{
+          const heading = column.querySelector('.mzk-heading');
+          const body = document.createRange();
+          body.selectNodeContents(column);
+          body.setStartAfter(heading);
+          column.classList.toggle('mzk-one-row', body.getBoundingClientRect().height <= 16);
+        }}
       }});
     }})();
     </script></body></html>"""
