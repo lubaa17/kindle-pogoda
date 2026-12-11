@@ -61,14 +61,31 @@ jobs:
           KINDLE_CHILD_BIRTH_DATE: ${{ vars.KINDLE_CHILD_BIRTH_DATE || '2027-03-03' }}
           KINDLE_LOCAL_DISPLAY: '1'
           KINDLE_SCHEDULE_CRON: ${{ github.event.schedule }}
-        run: python weather_station.py
+        run: |
+          started=$(date +%s)
+          python weather_station.py
+          python - "$started" <<'PYMETA'
+          import sys
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from transit import LOCAL_DISPLAY_MINUTES, local_display_slot
+
+          start = datetime.fromtimestamp(int(sys.argv[1]), ZoneInfo("Europe/Warsaw"))
+          target = local_display_slot(start)
+          midnight = target.replace(hour=0, minute=0, second=0, microsecond=0)
+          minute = max(m for m in LOCAL_DISPLAY_MINUTES if m <= target.hour * 60 + target.minute)
+          slot = int((midnight + timedelta(minutes=minute)).timestamp())
+          Path("weather.meta").write_text(f"v1 {slot} {int(Path('weather.png').stat().st_mtime)} ")
+          PYMETA
+          cksum < weather.png >> weather.meta
       - name: Zapis obrazu w prywatnym repozytorium
         working-directory: output
         run: |
-          cp ../station/weather.png .
+          cp ../station/weather.png ../station/weather.meta .
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-          git add weather.png
+          git add weather.png weather.meta
           if ! git diff --cached --quiet; then
             git commit -m "Update private Kindle weather image"
             git push
