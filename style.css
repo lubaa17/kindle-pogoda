@@ -275,13 +275,27 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .moon-bar .sitem > svg, .moon-bar .moon-duration > svg { width:17px; height:17px; flex:none; }
 .moon-bar .sitem b { font-size:14px; line-height:16px; }
 .rooms .rcell:not(.zcell) {
-  position:relative; justify-content:center; gap:3px; padding:4px;
-  isolation:isolate;
+  position:relative; justify-content:center; gap:2px; padding:2px;
+  isolation:isolate; container-type:size; color:#111;
 }
 .right-col .rooms .rcell > .room-icon {
-  position:absolute; inset:7% 15%; width:70%; height:86%; opacity:.12; z-index:-1;
+  position:absolute; inset:7% 15%; width:70%; height:86%; opacity:.075; z-index:-1;
 }
 .room-values { display:grid; justify-items:center; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.room-temperature { font-size:25px; line-height:1.04; }
-.room-humidity { font-size:21px; line-height:1.08; }
-.room-humidity .humidity-drop { width:14px; height:16px; }
+.rcell .rtitle { font-size:15px; line-height:17px; font-weight:700; color:#111; white-space:nowrap; }
+.rcell:has(> .sensor-battery) .rtitle { align-self:flex-start; width:calc(100% - 24px); font-size:14px; letter-spacing:-.45px; }
+.rcell > .sensor-battery { top:5px; right:3px; width:19px; }
+.room-temperature { font-size:clamp(25px, 38cqh, 34px); line-height:1.04; }
+.room-humidity { font-size:clamp(21px, 31cqh, 28px); line-height:1.06; }
+.room-humidity .humidity-drop { width:.67em; height:.78em; }
+.rcell:has(.room-alerts) .room-temperature { font-size:clamp(24px, 30cqh, 29px); }
+.rcell:has(.room-alerts) .room-humidity { font-size:clamp(20px, 25cqh, 24px); }
+.rcell:has(> .sensor-battery) .tuya-snapshot { width:11px; margin-left:2px; }
+.room-alerts { gap:2px; }
+.rcell:not(:first-child) .room-alerts:has(:nth-child(2)) { transform:scaleX(.91); }
+.room-alert { font-size:10px; padding:1px 2px; line-height:13px; gap:1px; color:#111; }
+.room-alerts:has(:nth-child(2)) .room-alert { font-size:9px; letter-spacing:-.25px; padding-inline:1px; }
+@container (height < 92px) {
+  .rcell:has(.room-alerts) .room-temperature { font-size:26px; }
+  .rcell:has(.room-alerts) .room-humidity { font-size:22px; }
+}
