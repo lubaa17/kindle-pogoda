@@ -166,7 +166,14 @@ def geometric_events(now, lat, lon, observer_at, ephem, clouds):
 
 
 # Selected annual maxima and radiants (degrees), IMO 2026/2027 calendars, Table 5.
-# ZHR is the published ideal rate. The dashboard displays the maximum date only.
+# UTC, IMO cal2026.pdf and cal2027.pdf (individual shower sections).
+# A pair of times is a published window. Never infer an hour from a date.
+SHOWER_UTC = {
+    2026: {"Kwadrantydy": ("21:00",), "Lirydy": ("19:40",),
+           "Perseidy": ("02:00", "04:00"), "Leonidy": ("23:45",), "Geminidy": ("14:00",)},
+    2027: {"Kwadrantydy": ("03:25",), "Lirydy": ("01:40",),
+           "Perseidy": ("08:00", "10:00"), "Leonidy": ("06:00",), "Geminidy": ("20:00",)},
+}
 METEORS = [
     ("Kwadrantydy", (1,3), (1,4), 230, 49, "80", "80+"),
     ("Lirydy", (4,22), (4,23), 271, 34, "18", "18"),
@@ -178,14 +185,19 @@ METEORS = [
 
 
 def meteor_events(now, observer_at, ephem, clouds):
-    from datetime import date
-
-    if now.year not in (2026, 2027):
+    from datetime import date, datetime, time
+    from zoneinfo import ZoneInfo
+    now = now.astimezone(ZoneInfo("Europe/Warsaw"))
+    if now.year not in SHOWER_UTC:
         return []
     result = []
     for name, first, second, ra, dec, rate_first, rate_second in METEORS:
         month, day = first if now.year == 2026 else second
         peak = date(now.year, month, day)
+        times = [datetime.combine(peak, time.fromisoformat(t), timezone.utc)
+                 for t in SHOWER_UTC[now.year].get(name, ())]
+        if times:
+            peak = times[0].astimezone(now.tzinfo).date()
         if abs((now.date()-peak).days) > 2:
             continue
         radiant = ephem.FixedBody()
@@ -203,11 +215,19 @@ def meteor_events(now, observer_at, ephem, clouds):
             begin, finish = window
             cover = clouds(begin)
             moon = ephem.Moon(observer_at(begin))
-            suffix = " · chmury" if cover is not None and cover >= 75 else (
-                " · jasny Księżyc" if moon.phase >= 60 and float(moon.alt) > 0 else "")
+            limits = []
+            if cover is not None and cover >= 75:
+                limits.append("chmury")
+            if moon.phase >= 60 and float(moon.alt) > 0:
+                limits.append("jasny Księżyc")
             rate = rate_first if now.year == 2026 else rate_second
-            result.append((name, f"ZHR {rate} · max {peak:%d.%m}"+suffix,
-                           {"observation_start": begin, "observation_end": finish}))
+            meta = {"observation_start": begin, "observation_end": finish,
+                    "shower_date": peak, "limits": " · ".join(limits)}
+            if len(times) == 2:
+                meta["peak_start"], meta["peak_end"] = times
+            elif times:
+                meta["peak_time"] = times[0]
+            result.append((name, f"ZHR {rate}", meta))
     return result
 
 
