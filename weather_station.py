@@ -958,6 +958,35 @@ def build_html():
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');
+        if (groups.length === 1) {{
+          const stop = groups[0];
+          const trips = [...stop.querySelectorAll('.mzk-trip')];
+          const incomplete = [...stop.childNodes].some(n => n.nodeType===3 && n.textContent.trim());
+          if (!incomplete && trips.length >= 1 && trips.length <= 3) {{
+            const row = document.createElement('div');
+            row.className = 'mzk-stop mzk-solo';
+            const heading = stop.querySelector('.mzk-heading').cloneNode(true);
+            const title = heading.querySelector('b');
+            if (title.textContent === 'Korczaka - Wysp.') title.textContent = 'Korczaka';
+            title.append(':');
+            row.append(heading);
+            const same = selector => new Set(trips.map(t => t.querySelector(selector)?.textContent)).size===1;
+            const shared = same('.badge') && same('.mzk-direction');
+            const tram = shared && !trips[0].querySelector('.mzk-direction');
+            trips.forEach((trip,i) => {{
+              const item = trip.cloneNode(true);
+              if (tram || (shared && i)) item.querySelector('.badge').remove();
+              if (shared && i<trips.length-1) item.querySelector('.mzk-direction')?.remove();
+              row.append(item);
+            }});
+            stop.replaceWith(row);
+            for (let size=32; size>=14; size--) {{
+              row.style.fontSize = size+'px';
+              if (row.scrollWidth<=row.clientWidth && row.scrollHeight<=row.clientHeight) return;
+            }}
+            row.replaceWith(stop);
+          }}
+        }}
         for (const column of groups) {{
           if (column.classList.contains('mzk-sparse') &&
               (column.scrollHeight > column.clientHeight ||
