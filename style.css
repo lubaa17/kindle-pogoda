@@ -299,3 +299,20 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
   .rcell:has(.room-alerts) .room-temperature { font-size:26px; }
   .rcell:has(.room-alerts) .room-humidity { font-size:22px; }
 }
+
+/* Keep the same panel footprint, including 28px precipitation bars. */
+.hbox { padding-block:4px; }
+.hbox > svg text { font-size:13px; }
+.hcols { font-size:13px; margin-top:1px; }
+.hcol { line-height:15px; }
+.hcol svg { width:37px; height:37px; }
+.hbox:not(:has(.pbar)) .hprec { flex-basis:16px; }
+.hbox:not(:has(.pbar)) .hcol svg { width:46px; height:46px; }
+.hbox:not(:has(.pbar)) .hcols { font-size:14px; }
+.hbox:not(:has(.pbar)) .hcol { line-height:17px; }
+.astro .astro-txt > b { font-size:var(--phase,12px) !important; line-height:1.13; }
+.astro-primary div { font-size:var(--detail,10px); line-height:1.15; overflow-wrap:anywhere; }
+.astro-primary div > b { font-size:1.08em; }
+.astro-n1 .astro-primary { padding:5px; gap:5px; }
+.astro-n1 .astro-primary svg { width:36px; height:36px; }
+.astro-n1 .astro-txt > b { margin-bottom:3px; }
