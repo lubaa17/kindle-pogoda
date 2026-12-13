@@ -316,3 +316,18 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .astro-n1 .astro-primary { padding:5px; gap:5px; }
 .astro-n1 .astro-primary svg { width:36px; height:36px; }
 .astro-n1 .astro-txt > b { margin-bottom:3px; }
+
+.astro-secondary.fitted { display:flex; flex-direction:column; gap:2px; margin-top:3px; }
+.astro-secondary .sky-row { flex-direction:row; justify-content:space-evenly; gap:3px; }
+.sky-row > div { flex:none; display:flex; flex-direction:column; align-items:center;
+  white-space:nowrap; font-size:var(--label); line-height:1.08; }
+.sky-row svg { width:var(--symbol); height:var(--symbol); }
+.sky-row .astro-clock, .sky-row .astro-clock strong { font-size:var(--clock); line-height:1.08; }
+.sky-pair .sky-row > div { display:grid; grid-template-columns:auto auto; column-gap:2px; justify-items:center; }
+.sky-pair svg { grid-row:1 / span 2; }
+.astro-txt:has(.sky-pair) .astro-primary svg { width:23px; height:23px; }
+.astro-txt:has(.sky-pair) .astro-primary { padding:1px 3px; }
+.right-col { grid-template-columns:minmax(0,1fr); }
+.astro-secondary.fitted, .astro-secondary .sky-row { min-width:0; width:100%; }
+.astro-txt:has(.fitted) .astro-primary { padding-block:2px; }
+.astro-txt:has(.fitted) .astro-primary svg { width:27px; height:27px; }
