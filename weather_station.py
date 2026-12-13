@@ -958,11 +958,10 @@ def build_html():
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const groups = mzk.querySelectorAll('.mzk-stop');
-        if (groups.length === 1) {{
-          const stop = groups[0];
+        if (groups.length <= 2) for (const stop of groups) {{
           const trips = [...stop.querySelectorAll('.mzk-trip')];
           const incomplete = [...stop.childNodes].some(n => n.nodeType===3 && n.textContent.trim());
-          if (!incomplete && trips.length >= 1 && trips.length <= 3) {{
+          if (!incomplete && trips.length >= 1 && trips.length <= (groups.length === 1 ? 3 : 2)) {{
             const row = document.createElement('div');
             row.className = 'mzk-stop mzk-solo';
             const heading = stop.querySelector('.mzk-heading').cloneNode(true);
@@ -980,14 +979,15 @@ def build_html():
               row.append(item);
             }});
             stop.replaceWith(row);
-            for (let size=32; size>=14; size--) {{
+            for (let size=32; size>=15; size--) {{
               row.style.fontSize = size+'px';
-              if (row.scrollWidth<=row.clientWidth && row.scrollHeight<=row.clientHeight) return;
+              if (row.scrollWidth<=row.clientWidth && row.scrollHeight<=row.clientHeight) break;
             }}
-            row.replaceWith(stop);
+            if (row.scrollWidth>row.clientWidth || row.scrollHeight>row.clientHeight) row.replaceWith(stop);
           }}
         }}
         for (const column of groups) {{
+          if (!column.isConnected) continue;
           if (column.classList.contains('mzk-sparse') &&
               (column.scrollHeight > column.clientHeight ||
                column.querySelector('.mzk-heading b').scrollWidth > column.querySelector('.mzk-heading b').clientWidth ||
@@ -1029,6 +1029,7 @@ def build_html():
           }}
         }}
         for (const column of groups) {{
+          if (!column.isConnected) continue;
           const heading = column.querySelector('.mzk-heading');
           const body = document.createRange();
           body.selectNodeContents(column);
