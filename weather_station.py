@@ -828,6 +828,50 @@ def build_html():
             skyBox.style.setProperty('--phase', Math.min(phaseSize, px+2)+'px');
             if (skyBox.scrollHeight <= skyLimit && skyBox.scrollWidth <= skyBox.clientWidth+1) break;
           }}
+          if (multi) {{
+            const strip = skyBox.querySelector('.astro-secondary');
+            const tiles = [...strip.children];
+            strip.classList.add('fitted');
+            function fitEvents(rows) {{
+              strip.classList.toggle('sky-pair', rows === 2);
+              strip.replaceChildren();
+              for (let i=0; i<rows; i++) {{
+                const row = document.createElement('div');
+                row.className = 'sky-row';
+                row.append(...tiles.slice(Math.ceil(i*tiles.length/rows), Math.ceil((i+1)*tiles.length/rows)));
+                strip.append(row);
+              }}
+              // Try larger labels first. Use the remaining height for the icons.
+              for (let size=11; size>=(rows===1 ? 9 : 7); size-=.5) {{
+                const detail = Math.min(12,size+2);
+                skyBox.style.setProperty('--detail', detail+'px');
+                skyBox.style.setProperty('--phase', Math.min(phaseSize,detail+2)+'px');
+                strip.style.setProperty('--label',size+'px');
+                strip.style.setProperty('--clock',(size+.5)+'px');
+                const min = rows===1 ? 16 : 11;
+                strip.style.setProperty('--symbol', min+'px');
+                const fits = () => skyBox.scrollHeight<=skyLimit &&
+                  [...strip.children].every(row => row.scrollWidth<=row.clientWidth && row.getBoundingClientRect().right<=skyBox.parentElement.getBoundingClientRect().right);
+                if (!fits()) continue;
+                let lo=min, hi=rows===2 ? 22 : [32,32,32,28,24,20][tiles.length] || 18;
+                while (lo<hi) {{
+                  const mid=Math.ceil((lo+hi)/2);
+                  strip.style.setProperty('--symbol',mid+'px');
+                  if (fits()) lo=mid;
+                  else hi=mid-1;
+                }}
+                strip.style.setProperty('--symbol',lo+'px');
+                return true;
+              }}
+              return false;
+            }}
+            if (!fitEvents(1) && !fitEvents(2)) {{
+              strip.replaceChildren(...tiles);
+              strip.classList.remove('fitted','sky-pair');
+              skyBox.style.setProperty('--detail','8px');
+              skyBox.style.setProperty('--phase','12px');
+            }}
+          }}
         }}
         const pollen = document.querySelector('.pollen-row');
         if (pollen && pollen.lastElementChild.getBoundingClientRect().height <= 28) {{
