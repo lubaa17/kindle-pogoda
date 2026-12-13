@@ -809,6 +809,26 @@ def build_html():
         fit();
         fitTemperature();
         fitDailyTemperatures();
+        // Measure the actual phase, caption and secondary events together.
+        const skyBox = document.querySelector('.astro-txt');
+        if (skyBox) {{
+          const skyLimit = skyBox.parentElement.clientHeight - 6;
+          const multi = !!skyBox.querySelector('.astro-secondary');
+          const phaseTitle = skyBox.querySelector(':scope > b');
+          let phaseSize = 16;
+          if (phaseTitle) {{
+            phaseTitle.style.maxWidth = '100%';
+            for (; phaseSize > 12; phaseSize -= .5) {{
+              skyBox.style.setProperty('--phase', phaseSize+'px');
+              if (phaseTitle.offsetHeight < phaseSize * 1.6) break;
+            }}
+          }}
+          for (let px = multi ? 12 : 14; px >= 8; px -= .5) {{
+            skyBox.style.setProperty('--detail', px+'px');
+            skyBox.style.setProperty('--phase', Math.min(phaseSize, px+2)+'px');
+            if (skyBox.scrollHeight <= skyLimit && skyBox.scrollWidth <= skyBox.clientWidth+1) break;
+          }}
+        }}
         const pollen = document.querySelector('.pollen-row');
         if (pollen && pollen.lastElementChild.getBoundingClientRect().height <= 28) {{
           pollen.classList.add('pollen-compact');
