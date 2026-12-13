@@ -331,3 +331,13 @@ body:has(.mzk) .left-col:has(.pollen-row) .dcol > svg { width: 36px; height: 36p
 .astro-secondary.fitted, .astro-secondary .sky-row { min-width:0; width:100%; }
 .astro-txt:has(.fitted) .astro-primary { padding-block:2px; }
 .astro-txt:has(.fitted) .astro-primary svg { width:27px; height:27px; }
+
+.mzk-solo { display:flex; align-items:center; justify-content:center; gap:.48em;
+  line-height:1.12; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.mzk-solo > * { flex:none; height:auto; max-width:none; gap:.25em; }
+.mzk-solo .mzk-heading { font-size:.78em; }
+.mzk-solo .transport-icon { width:1.12em; height:1.12em; }
+.mzk-solo .mzk-trip .badge { font-size:.72em; line-height:1.1; padding:0 .2em; border-radius:.2em; }
+.mzk-solo .mzk-direction { flex:none; font-size:.65em; font-weight:normal; }
+.mzk-solo .mzk-trip + .mzk-trip::before { content:""; width:.16em; height:.16em;
+  background:#555; border-radius:50%; margin-right:.23em; }
