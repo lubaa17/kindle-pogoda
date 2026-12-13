@@ -96,6 +96,44 @@ def event_detail(event, now):
     return detail + ' · ' + remaining
 
 
+def primary_timing(event, now, detail):
+    if len(event) < 3 or not isinstance(event[2], dict) or now is None:
+        return "", detail
+    meta = event[2]
+    local = ZoneInfo(TIMEZONE)
+    utc = datetime.timezone.utc
+    def valid(t):
+        return isinstance(t, datetime.datetime) and t.utcoffset() is not None
+    def stamp(t):
+        t = t.astimezone(local)
+        return t.strftime("%H:%M" if t.date() == now.astimezone(local).date() else "%d.%m %H:%M")
+    for key in ("peak_time", "closest_visible", "peak_start"):
+        peak = meta.get(key)
+        if not valid(peak):
+            continue
+        clock = stamp(peak)
+        if key == "peak_start":
+            return "od " + clock, detail.replace("Max za ", "Maksimum za ")
+        caption = re.sub(r"\s*·\s*max\s+\d\d:\d\d", "", event[1], flags=re.I)
+        seconds = (peak.astimezone(utc) - now.astimezone(utc)).total_seconds()
+        label = "Zbliżenie" if key == "closest_visible" else "Maksimum"
+        if seconds > 0:
+            hours, minutes = divmod(math.ceil(seconds / 60), 60)
+            wait = " ".join(([f"{hours}h"] if hours else []) + ([f"{minutes} min"] if minutes else []))
+            summary = label + " za " + wait
+        else:
+            summary = "Po " + ("zbliżeniu" if key == "closest_visible" else "maksimum") if seconds <= -60 else label
+            end = meta.get("observation_end")
+            if valid(end):
+                summary += " · do " + stamp(end)
+        return clock, summary + (" · " + caption if caption else "")
+    for key, prefix in (("observation_start", "od "), ("observation_end", "do ")):
+        t = meta.get(key)
+        if valid(t) and t.astimezone(utc) > now.astimezone(utc):
+            return prefix + stamp(t), detail
+    return "", detail
+
+
 def secondary_event_time(event, now):
     if len(event) < 3 or not isinstance(event[2], dict):
         return ""
@@ -121,12 +159,19 @@ def render_events(events, now=None):
     ranked=sorted(events,key=lambda e:-event_kind(str(e[0]))[2]); name=ranked[0][0]; detail=event_detail(ranked[0], now)
     kind,_,_=event_kind(name)
     state=event_state(ranked[0], now)
+    clock, detail = primary_timing(ranked[0], now, detail)
+    title = html_lib.escape(name)
+    if clock:
+        title += ' <strong style="white-space:nowrap;letter-spacing:-.02em">' + clock + '</strong>'
     # Keep the countdown prominent for every primary event, including source captions.
     detail_html = re.sub(
         r"\b(?:pozostało|pozostały|pozostała|poz\.|koniec za)\s+\d+(?:\s*(?:godz\.|min\.?|[hm]))?(?:\s+\d+\s*(?:min\.?|m))?",
         r"<strong>\g<0></strong>", html_lib.escape(detail), flags=re.IGNORECASE,
     )
-    out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+html_lib.escape(name)+'</b><span>'+detail_html+'</span></div></div>'
+    if detail.startswith(("Maksimum za ", "Zbliżenie za ")):
+        first, separator, rest = detail_html.partition(" · ")
+        detail_html = '<span style="display:inline-block;white-space:nowrap">' + first + '</span>' + separator + rest
+    out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+title+'</b><span>'+detail_html+'</span></div></div>'
     groups = {}
     for event in ranked[1:]:
         kind, label, _ = event_kind(event[0])
@@ -826,7 +871,8 @@ def build_html():
           for (let px = multi ? 12 : 14; px >= 8; px -= .5) {{
             skyBox.style.setProperty('--detail', px+'px');
             skyBox.style.setProperty('--phase', Math.min(phaseSize, px+2)+'px');
-            if (skyBox.scrollHeight <= skyLimit && skyBox.scrollWidth <= skyBox.clientWidth+1) break;
+            if (skyBox.scrollHeight <= skyLimit && skyBox.scrollWidth <= skyBox.clientWidth+1 &&
+                [...skyBox.querySelectorAll('.astro-primary div')].every(el => el.scrollWidth <= el.clientWidth)) break;
           }}
           if (multi) {{
             const strip = skyBox.querySelector('.astro-secondary');
@@ -851,6 +897,7 @@ def build_html():
                 const min = rows===1 ? 16 : 11;
                 strip.style.setProperty('--symbol', min+'px');
                 const fits = () => skyBox.scrollHeight<=skyLimit &&
+                  [...skyBox.querySelectorAll('.astro-primary div')].every(el => el.scrollWidth <= el.clientWidth) &&
                   [...strip.children].every(row => row.scrollWidth<=row.clientWidth && row.getBoundingClientRect().right<=skyBox.parentElement.getBoundingClientRect().right);
                 if (!fits()) continue;
                 let lo=min, hi=rows===2 ? 22 : [32,32,32,28,24,20][tiles.length] || 18;
