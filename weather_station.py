@@ -51,6 +51,10 @@ def event_state(event, now):
     # Optional third tuple item: verified, timezone-aware maximum interval.
     if len(event) < 3 or not isinstance(event[2], dict) or now is None:
         return 'normal'
+    if "shower_date" in event[2] and "peak_time" in event[2]:
+        # UI emphasis only, not a physical duration of the shower.
+        minutes = (event[2]["peak_time"] - now).total_seconds() / 60
+        return "peak" if abs(minutes) <= 30 else "soon" if 30 < minutes <= 60 else "normal"
     start, end = event[2].get('peak_start'), event[2].get('peak_end')
     if not all(isinstance(t, datetime.datetime) and t.utcoffset() is not None for t in (start, end, now)) or end <= start:
         return 'normal'
@@ -85,12 +89,12 @@ def event_detail(event, now):
     remaining = 'Pozostało ' + duration(delta)
     state = event_state(event, now)
     if state == 'peak':
-        return 'MAKSIMUM · ' + remaining
+        return 'MAKSIMUM · Pozostało ' + duration(meta['peak_end'].astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc))
     peak_end = meta.get('peak_end')
     peak_start = meta.get('peak_start')
     if all(isinstance(t, datetime.datetime) and t.utcoffset() is not None for t in (peak_start, peak_end)) and peak_end > peak_start:
         if now >= peak_end:
-            return 'Po maksimum · ' + remaining
+            return 'Po maksimum · Obserwacje do ' + end.astimezone(ZoneInfo(TIMEZONE)).strftime('%H:%M')
         if now < peak_start:
             return 'Max za ' + duration(peak_start.astimezone(datetime.timezone.utc)-now.astimezone(datetime.timezone.utc)) + ' · Koniec za ' + duration(delta)
     return detail + ' · ' + remaining
@@ -153,6 +157,36 @@ def secondary_event_time(event, now):
     return ""
 
 
+def shower_lines(meta, now, state):
+    tz = ZoneInfo(TIMEZONE)
+    local = now.astimezone(tz)
+    day = meta["shower_date"]
+    date = "" if local.date() == day else day.strftime("%d.%m ")
+    start = meta.get("peak_time", meta.get("peak_start"))
+    end = meta.get("peak_end")
+    def clock(value):
+        return value.astimezone(tz).strftime("%H:%M")
+    def wait(t):
+        h, m = divmod(math.ceil((t-now).total_seconds()/60), 60)
+        return " ".join(([f"{h}h"] if h else []) + ([f"{m} min"] if m else []))
+    if start:
+        when = date + (clock(start)+"–"+clock(end) if end else "≈"+clock(start))
+        if state == "peak":
+            status = "MAKSIMUM · Jeszcze "+wait(end) if end else "Blisko maksimum"
+        elif now < start:
+            status = "Maksimum za "+wait(start)
+        else:
+            status = "Po maksimum"
+    else:
+        when = ""
+        status = "Maksimum dziś" if not date else ("Maksimum " if day > local.date() else "Po maksimum z ") + date.strip()
+    begin, finish = meta["observation_start"], meta["observation_end"]
+    window = "do "+clock(finish) if begin <= now else clock(begin)+"–"+clock(finish)
+    if begin.astimezone(tz).date() > local.date():
+        window = "jutro "+window
+    return [s for s in (when, status, "Obserwacje "+window, meta["limits"]) if s]
+
+
 def render_events(events, now=None):
     events = [e for e in events if event_detail(e, now) is not None]
     if not events: return ''
@@ -171,6 +205,11 @@ def render_events(events, now=None):
     if detail.startswith(("Maksimum za ", "Zbliżenie za ")):
         first, separator, rest = detail_html.partition(" · ")
         detail_html = '<span style="display:inline-block;white-space:nowrap">' + first + '</span>' + separator + rest
+    if len(ranked[0]) > 2 and isinstance(ranked[0][2], dict) and "shower_date" in ranked[0][2]:
+        title = html_lib.escape(name+" · "+ranked[0][1])
+        lines = shower_lines(ranked[0][2], now, state)
+        detail_html = "<br>".join(("<strong>"+html_lib.escape(line)+"</strong>") if i == 0 else html_lib.escape(line)
+                                 for i, line in enumerate(lines))
     out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+title+'</b><span>'+detail_html+'</span></div></div>'
     groups = {}
     for event in ranked[1:]:
