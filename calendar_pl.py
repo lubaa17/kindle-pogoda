@@ -62,6 +62,41 @@ def parse_daily(page):
     return ""
 
 
+def parse_wikipedia(page):
+    """Read only Polish and international observances in the Święta section."""
+    import re
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(page, "html.parser")
+    for tag in soup.select("sup, .mw-editsection"):
+        tag.decompose()
+    header = next((h for h in soup.find_all("h2")
+                   if h.get_text(" ", strip=True) == "Święta"), None)
+    if not header:
+        return ""
+    options = []
+    for item in header.find_all_next(["h2", "li"]):
+        if item.name == "h2":
+            break
+        if item.find(["ul", "ol"]):
+            continue
+        parent = item.find_parent("li")
+        text = " ".join(item.get_text(" ", strip=True).split())
+        if parent:
+            group = parent.get_text(" ", strip=True).split(text, 1)[0].strip(" :–-")
+            group = group.split()[0].strip(":") if group else ""
+        else:
+            matched = re.match(r"^(Polska|Międzynarodowe|Międzynarodowy)\s*[:–—-]\s*(.+)", text)
+            if not matched:
+                continue
+            group, text = matched.groups()
+        if group not in ("Polska", "Międzynarodowe", "Międzynarodowy"):
+            continue
+        name = re.split(r"[(,;]| [–—] ", text)[0].strip(" .")
+        if 5 <= len(name) <= 68 and re.match(r"^(?:(?:Polski|Ogólnopolski|Światowy|Europejski|Międzynarodowy|Narodowy) )?(?:Dzień|Święto|Noc) ", name):
+            options.append((group != "Polska", len(name), name))
+    return min(options)[2] if options else ""
+
+
 def daily_extra(day):
     import os
     import time
@@ -86,6 +121,17 @@ def daily_extra(day):
         name = parse_daily(response.content)
     except requests.RequestException:
         pass
+    if not name:
+        month = "stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia".split()[day.month-1]
+        try:
+            response = requests.get(
+                f"https://pl.wikipedia.org/wiki/{day.day}_{month}",
+                headers={"User-Agent": "AlfaCalendar/1.0 (https://github.com/lubaa17/kindle-pogoda)"},
+                timeout=(1.5, 2))
+            response.raise_for_status()
+            name = parse_wikipedia(response.content.decode("utf-8", errors="replace"))
+        except requests.RequestException:
+            pass
     try:
         path.write_text(json.dumps({"date": day.isoformat(), "name": name}), encoding="utf-8")
     except OSError:
