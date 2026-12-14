@@ -262,9 +262,43 @@ def read_line(url, line):
     return parse_pdf(*texts, line)
 
 
+def dated_line_detours(document, tz):
+    """Only explicit line lists with one dated interval in the same paragraph."""
+    number = r"(?:[0-9]{1,3}|N)\b"
+    routes = re.compile(r"\blini(?:i|e|a|ach|ę)\s+(?:(?:autobusow|tramwajow)\w+\s+)?(?:nr\.?\s*)?("
+                        + number + r"(?:\s*(?:,|oraz\b|i\b)\s*(?:nr\.?\s*)?" + number + r")*)", re.I)
+    period = re.compile(r"\b(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:r\.?)?,?\s*(?:w godz(?:inach|\.)?|od godz\.?)\s*"
+                        r"(\d{1,2}:\d{2})\s*(?:[-–—]|do(?: godz\.?)?)\s*(\d{1,2}:\d{2})\b", re.I)
+    result = []
+    for p in document.find_all(["p", "li"]):
+        text = " ".join(p.get_text(" ", strip=True).split())
+        if not re.search(r"\bobjazd(?:em|ami|y)?\b", text, re.I):
+            continue
+        if re.search(r"\b(?:odwoł\w*|zakończ\w*|nie|bez|przywr\w*|koniec|kierunk\w*|wyjątkiem)\b", text, re.I):
+            continue
+        lines, windows = routes.findall(text), period.findall(text)
+        if len(lines) != 1 or len(windows) != 1 or len(re.findall(r"\d+:\d+", text)) != 2:
+            continue
+        day, start, finish = windows[0]
+        try:
+            begin, end = (datetime.strptime(day+" "+t, "%d.%m.%Y %H:%M").replace(tzinfo=tz)
+                          for t in (start, finish))
+        except ValueError:
+            continue
+        if end == begin:
+            continue
+        if end < begin:
+            end += timedelta(days=1)
+        for line in re.findall(number, lines[0].upper()):
+            if line in LINES:
+                result.append((line, begin, end))
+    return result
+
+
 def recent_notices(now):
     feed = ElementTree.fromstring(get(ROOT+"/feed/").content)
     relevant = []
+    detours = []
     replacements = {}
     closures = []
     for item in feed.findall("./channel/item"):
@@ -275,6 +309,7 @@ def recent_notices(now):
             relevant.append(title)
             body = item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded", "")
             documents = BeautifulSoup(body, "html.parser")
+            detours.extend(dated_line_detours(documents, now.tzinfo))
             closures.extend(dated_stop_closures(documents, now.tzinfo))
             for anchor in documents.select("a[href]"):
                 url = urljoin(ROOT, anchor["href"])
@@ -293,7 +328,7 @@ def recent_notices(now):
                     expires = published.astimezone(now.tzinfo).date() + timedelta(days=6)
                     if start <= expires:
                         replacements.setdefault(line, []).append((start, expires, url))
-    return relevant, replacements, closures
+    return relevant, replacements, closures, detours
 
 
 def departure_board(now):
@@ -318,18 +353,19 @@ def departure_board(now):
         logging.warning("Indeks MZK: %s", exc)
         return result, [True, True, True], True
     try:
-        notices, replacements, closures = recent_notices(now)
+        notices, replacements, closures, detours = recent_notices(now)
         for line, updates in replacements.items():
             published = {row[0] for row in index.get(line, [])}
             index.setdefault(line, []).extend(row for row in updates if row[0] not in published)
     except (ElementTree.ParseError, TypeError, ValueError, requests.RequestException) as exc:
         logging.warning("Komunikaty MZK: %s", exc)
         notices = ["Brak weryfikacji komunikatów"]
-        closures = []
+        closures, detours = [], []
     if not any(row[0] == date(2026, 11, 1) for row in index.get("21", [])):
         index.setdefault("21", []).append((date(2026, 11, 1), date(2026, 11, 30), NOVEMBER_21))
     active_closures = [(group, begin, finish) for group, begin, finish in closures
                        if begin < end and finish > current]
+    alerts = {"stops": {group for group, _, _ in active_closures}, "lines": set(), "trips": set()}
     for title in notices:
         logging.info("Komunikat MZK do sprawdzenia: %s", title)
     first = now.date() - timedelta(days=1)
@@ -365,9 +401,13 @@ def departure_board(now):
                            for closed, begin, finish in active_closures):
                         continue
                     if current <= departure < (end if line == "N" else short_end):
+                        if any(line == route and begin <= departure < finish
+                               for route, begin, finish in detours):
+                            alerts["lines"].add(line)
+                            alerts["trips"].add((line, departure))
                         result[group].append((departure, line, headsign))
             except (ValueError, OSError, IndexError, ElementTree.ParseError,
                     requests.RequestException, subprocess.SubprocessError) as exc:
                 logging.warning("Rozkład linii %s: %s", line, exc)
                 unavailable[group] = True
-    return [sorted(set(group)) for group in result], unavailable, ("Objazd MZK" if active_closures else bool(notices))
+    return [sorted(set(group)) for group in result], unavailable, alerts
