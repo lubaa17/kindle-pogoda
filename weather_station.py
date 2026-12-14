@@ -343,11 +343,13 @@ def realistic_moon_img(illum, waxing, size=82):
     source = root / '.github' / 'moon.png'
     if not source.exists():
         source = root / 'moon.png'
-    if not source.exists():
-        return '<span class="moon-placeholder">Brak obrazu Księżyca</span>'
+    try:
+        with Image.open(source) as texture:
+            im = texture.convert("RGBA")
+    except OSError:
+        return moon_phase_svg(illum, waxing, size)
     # Original rim bounds, measured on the supplied 134 x 132 image.
     # Scale coordinates proportionally if the same asset is resized.
-    im = Image.open(source).convert('RGBA')
     cx, cy = 70 * im.width / 134, 66 * im.height / 132
     rx, ry = 59 * im.width / 134, 59 * im.height / 132
     px = im.load()
@@ -538,7 +540,7 @@ def sensor_battery_icon(sensor, reading):
             f'<path d="M20 5h2v4h-2Z" fill="currentColor"/>{mark}</svg>')
 
 
-def moon_phase_svg(illum, waxing):
+def moon_phase_svg(illum, waxing, size=14):
     if illum is None:
         return ''
     f = max(0, min(1, float(illum)/100))
@@ -550,7 +552,7 @@ def moon_phase_svg(illum, waxing):
     else:
         end = 'L12 2' if f == .5 else f'A{abs(2*f-1)*10:.3f} 10 0 0 {sweep if f > .5 else 1-sweep} 12 2'
         lit = f'<path d="M12 2 A10 10 0 0 {sweep} 12 22 {end} Z" fill="#fff"/>'
-    return f'<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="10" fill="#222"/>{lit}<circle cx="12" cy="12" r="10" fill="none" stroke="#111" stroke-width="1.5"/></svg>'
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="10" fill="#222"/>{lit}<circle cx="12" cy="12" r="10" fill="none" stroke="#111" stroke-width="1.5"/></svg>'
 
 DETOUR_MARK = '<span class="detour" title="Objazd">O</span>'
 
@@ -582,7 +584,8 @@ def mzk_layout(icon, label, departures, tz, marked=(), stop_mark=""):
             f'<div class="route-lines">{rows}</div></div>')
 
 
-MZK_STYLE = """
+INLINE_STYLE = """
+.rooms .zcell.has-retro .zart { flex-shrink:1; min-height:0 }
 .mzk .express {display:flex;align-items:center;justify-content:space-evenly;gap:7px;
   padding:1px 5px;line-height:1;white-space:nowrap;letter-spacing:-.03em}
 .express > * {flex:none;display:flex;align-items:center;gap:4px}
@@ -648,7 +651,10 @@ MZK_STYLE = """
 
 
 def build_html():
-    now = datetime.datetime.now(ZoneInfo(TIMEZONE))
+    # Use the same instant as weather.meta even at a schedule boundary.
+    started = os.getenv("ALFA_RENDER_EPOCH")
+    now = (datetime.datetime.fromtimestamp(int(started), ZoneInfo(TIMEZONE))
+           if started else datetime.datetime.now(ZoneInfo(TIMEZONE)))
     w = fetch_weather(now)
     off = w.get("_offset", now.hour)
     curr = w.get("current", {})
@@ -708,26 +714,40 @@ def build_html():
         visibility_label = fmt(visibility, " m")
     else:
         visibility_label = fmt(visibility / 1000, " km", 1)
-    weather_details = ""
-    if any(value is not None for value in (visibility, cloud_cover, uv)):
-        weather_details = (f'<span class="metric-visibility">{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>'
-                           f' <span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>'
-                           + ('' if uv == 0 else f' <span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>'))
+    metrics = []
+    if visibility is not None:
+        metrics.append(f'<span class="metric-visibility">{ui_icon("eye")} Widoczność: <b>{visibility_label}</b></span>')
+    if cloud_cover is not None:
+        metrics.append(f'<span>{ui_icon("cloud")} Zachmurzenie: <b>{fmt(cloud_cover, "%")}</b></span>')
+    if uv is not None and round(uv, 1) > 0:
+        metrics.append(f'<span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>')
+    weather_details = " ".join(metrics)
     dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
-    overview_ring = precipitation_overview(now, w.get("month_conditions"), daily.get("weather_code") or ())
+    overview_ring = precipitation_overview(now, w.get("month_conditions"), (daily.get("weather_code") or ())[1:8])
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
     p_sum = sum(amounts) if all(v is not None for v in amounts) else None
-    sum_label = "" if p_sum == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
+    sum_label = "" if p_sum is None or p_sum == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
     p_prob = max(probs) if all(v is not None for v in probs) else None
+    probability_label = f'szansa maks. <b>{fmt(p_prob,"%")}</b>' if p_prob is not None else ""
+    if not probability_label:
+        sum_label = sum_label.removeprefix(" &bull; ")
+    outlook = (f'<div class="prec-detail">{ui_icon("clock")} 5 h: {probability_label}{sum_label}</div>'
+               if probability_label or sum_label else "")
     no_current_precipitation = wmo in (0, 1, 2, 3, 45, 48)
     precipitation_row = ""
-    if not no_current_precipitation:
-        p_type = "Brak danych" if wmo is None else desc_pl
+    if wmo is not None and not no_current_precipitation:
+        p_type = desc_pl
         precipitation_row = (f'<div>{precipitation_icon(wmo)} Opady: <b>{p_type}</b></div>')
     def clock(v):
-        return datetime.datetime.fromisoformat(v).strftime("%H:%M") if v else "—"
+        try:
+            instant = datetime.datetime.fromisoformat(v)
+        except (TypeError, ValueError):
+            return "—"
+        if instant.tzinfo:
+            instant = instant.astimezone(now.tzinfo)
+        return instant.strftime("%H:%M")
     sr = clock(nth(daily.get("sunrise", ()), 0))
     ss = clock(nth(daily.get("sunset", ()), 0))
     try:
@@ -889,7 +909,7 @@ def build_html():
 
     bat_pct = battery_reading
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{MZK_STYLE}</style></head><body>
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}</style></head><body>
     <div class="top">
       <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
@@ -901,7 +921,7 @@ def build_html():
         {warning_strip}
         <div class="det{' weather-extra' if weather_details else ''}">{overview_ring}
           {precipitation_row}
-          <div class="prec-detail">{ui_icon("clock")} 5 h: szansa maks. <b>{fmt(p_prob,"%")}</b>{sum_label}</div>
+          {outlook}
           <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
           <div class="paired"><span>{ui_icon('gauge')} Ciśnienie: <b>{fmt(press," hPa")} {p_arr}</b></span> &bull; <span>Wilgotność: <b>{humidity_display(hum)}</b></span></div>
           <div class="air-biomet{' weather-extra' if weather_details else ''}"><span>{ui_icon('leaf')} Powietrze: <b>{air_text}</b> <span class="air-note">(PM2,5)</span></span>
@@ -1236,10 +1256,10 @@ def build_html():
               ride.className = 'ride';
               const badge = ride.querySelector('.badge');
               badge.classList.replace('badge','route-num');
-              const dest = ride.querySelector('.mzk-direction');
-              if (!dest) {{ const extra=document.createElement('span'); extra.className='dest'; extra.textContent='→ '+ride.dataset.destination; ride.append(extra); continue; }}
+              const dest = ride.querySelector('.mzk-direction') || document.createElement('span');
               dest.className = 'dest';
-              dest.textContent = '→ '+dest.textContent.slice(1);
+              dest.textContent = '→ '+ride.dataset.destination;
+              ride.append(dest);
             }}
             old.replaceWith(bar);
             for (let size=33;size>=17;size--) {{
@@ -1379,7 +1399,11 @@ def render_png(output="weather.png"):
                 raise ValueError(f"Nieprawidłowy wymiar obrazu: {image.size}")
             gray = image.convert("L").point([round(i/17)*17 for i in range(256)])
             pending = raw.with_name("weather.png")
+            if gray.getextrema()[1] - gray.getextrema()[0] < 85:
+                raise ValueError("Pusta plansza lub zbyt niski kontrast")
             gray.save(pending)
+            with Image.open(pending) as saved:
+                saved.verify()
             pending.replace(output)
 
 
