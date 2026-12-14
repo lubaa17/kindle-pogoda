@@ -552,7 +552,10 @@ def moon_phase_svg(illum, waxing):
         lit = f'<path d="M12 2 A10 10 0 0 {sweep} 12 22 {end} Z" fill="#fff"/>'
     return f'<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="10" fill="#222"/>{lit}<circle cx="12" cy="12" r="10" fill="none" stroke="#111" stroke-width="1.5"/></svg>'
 
-def mzk_layout(icon, label, departures, tz):
+DETOUR_MARK = '<span class="detour" title="Objazd">O</span>'
+
+
+def mzk_layout(icon, label, departures, tz, marked=(), stop_mark=""):
     """Provide an alternate layout only for complete, unambiguous groups."""
     routes = {}
     for when, line, destination in departures:
@@ -560,11 +563,12 @@ def mzk_layout(icon, label, departures, tz):
     if not routes or len(routes) > 2:
         return ""
     def number(line):
+        flag = DETOUR_MARK if line in marked else ""
         night = " night" if line == "N" else ""
-        return f'<span class="route-num{night}">{html_lib.escape(line)}</span>'
+        return f'<span class="route-id"><span class="route-num{night}">{html_lib.escape(line)}</span>{flag}</span>'
     def clocks(times):
         return '<i></i>'.join(f'<b>{clock}</b>' for clock in times)
-    title = html_lib.escape(label.split(" (")[0])
+    title = html_lib.escape(label.split(" (")[0]) + stop_mark
     if len(routes) == 1:
         ((line, destination), times), = routes.items()
         return (f'<div class="mzk-stop board single"><div class="route-label">'
@@ -579,6 +583,13 @@ def mzk_layout(icon, label, departures, tz):
 
 
 MZK_STYLE = """
+.route-id {display:inline-flex;align-items:center;gap:2px;flex:none}
+.mzk .detour {display:inline-grid;place-items:center;vertical-align:middle;border-radius:50%;
+              background:#111;color:#fff;font:bold 11px/15px DejaVu Sans;width:15px;height:15px;flex:none}
+.mzk .dense .detour,.mzk-trip .detour {font-size:9px;line-height:12px;width:12px;height:12px}
+.mzk .mixed .route-lines {grid-template-columns:max-content 1fr auto}
+.mzk .single.compact {grid-template-columns:max-content 1fr}
+
 .mzk .badge, .route-num { background:transparent; color:#111; border:1px solid #444 }
 .mzk .night { background:#111; color:white; border-color:#111 }
 .mzk .board { display:flex; align-items:center; gap:8px; padding:2px 7px; white-space:nowrap; line-height:1 }
@@ -781,26 +792,38 @@ def build_html():
     groups, unavailable, notice = departure_board(now)
     mzk_labels = (("tram", "Chełmińska (2 → Tarpno)"),
                   ("bus", "Śniadeckich"), ("bus", "Korczaka - Wysp."))
+    stops = notice.get("stops", ()) if isinstance(notice, dict) else ()
+    marked = notice.get("lines", ()) if isinstance(notice, dict) else ()
+    affected = notice.get("trips") if isinstance(notice, dict) else None
     mzk_parts = []
     for i, ((icon, label), departures, missing) in enumerate(zip(mzk_labels, groups, unavailable), 1):
-        if not departures and not missing:
+        stop_mark = DETOUR_MARK if i-1 in stops else ""
+        if not departures and not missing and not stop_mark:
             continue
         times = []
+        partial = False
         for when, line, direction in departures:
             clock = when.astimezone(now.tzinfo).strftime("%H:%M")
             headsign = (f'<span class="mzk-direction">→{html_lib.escape(direction)}</span>'
                         if i != 1 else "")
+            on_detour = str(line) in marked
+            if on_detour and affected is not None and (str(line), when) not in affected:
+                partial = True
+                on_detour = False
+            flag = DETOUR_MARK if on_detour else ""
             badge = "badge night" if line == "N" else "badge"
-            times.append(f'<span class="mzk-trip"><span class="{badge}">{html_lib.escape(str(line))}</span> '
+            times.append(f'<span class="mzk-trip"><span class="{badge}">{html_lib.escape(str(line))}</span>{flag} '
                          f'<b>{clock}</b>{headsign}</span>')
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
+        if stop_mark and not times:
+            times.append("Czasowe zamknięcie")
         if times:
-            layout = "" if missing else mzk_layout(icon, label, departures, now.tzinfo)
+            layout = "" if missing or partial else mzk_layout(icon, label, departures, now.tzinfo, marked, stop_mark)
             alternate = f"<template>{layout}</template>" if layout else ""
             sparse = " mzk-sparse" if len(times) <= 2 and not missing else ""
             mzk_parts.append(f'<div class="mzk-stop{sparse}"><div class="mzk-heading">{ui_icon(icon)} '
-                             f'<b>{label}</b></div>{" ".join(times)}{alternate}</div>')
+                             f'<b>{label}</b>{stop_mark}</div>{" ".join(times)}{alternate}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
