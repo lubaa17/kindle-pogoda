@@ -32,7 +32,15 @@ cleanup() {
     rm -rf "$STATE"
     echo "$OLD" > "$ROT" 2>/dev/null
 }
-log "START"
+rotate_log() {
+    bytes=$(wc -c < "$LOG" 2>/dev/null) || return
+    if [ "$bytes" -ge 262144 ]; then
+        # Preserve the open append descriptor used by the powerd listener.
+        cp "$LOG" "$LOG.1" && : > "$LOG"
+    fi
+}
+rotate_log
+log "START ALFA-30-r2"
 for p in /sys/class/rtc/rtc*/wakealarm /sys/power/state; do
     [ -e "$p" ] && log "AVAILABLE $p"
 done
@@ -43,7 +51,6 @@ trap cleanup EXIT
 trap 'exit 1' HUP TERM INT
 echo 0 > "$ROT" || exit 1
 FORCE_FILE="$BASE/ALFA-ODSWIEZ.txt"
-REPAIR_NEXT=0
 LAST_FRAME=
 LAST_BAT=unset
 FIRST=1
@@ -82,12 +89,15 @@ set_target() {
 short_wait() {
     left=$((DUE - $(date +%s)))
     [ "$left" -gt 0 ] || return 0
-    [ "$left" -le 15 ] || left=15
+    cap=${1:-15}
+    [ "$left" -le "$cap" ] || left=$cap
     sleep "$left"
 }
 wait_until() {
     DUE=$1
     set_target "$DUE"
+    last_alarm=
+    backoff=15
 while :; do
     if [ "${2:-}" = scheduled ] && [ -f "$FORCE_FILE" ]; then break; fi
     NOW=$(date +%s)
@@ -96,10 +106,15 @@ while :; do
     if [ "$REMAIN" -lt 10 ]; then sleep "$REMAIN"; continue; fi
     ALARM=$(cat /sys/class/rtc/rtc0/wakealarm 2>/dev/null)
     if [ -n "$ALARM" ] && [ "$ALARM" != 0 ]; then
-        log "RTC ALARM EXISTS alarm_epoch=$ALARM target_epoch=$DUE current_epoch=$NOW - waiting without overwrite"
-        short_wait
+        if [ "$last_alarm" != "$ALARM" ]; then
+            log "RTC ALARM EXISTS alarm_epoch=$ALARM target_epoch=$DUE"
+            last_alarm=$ALARM
+        fi
+        short_wait "$backoff"
+        [ "$backoff" -ge 60 ] || backoff=$((backoff * 2))
         continue
     fi
+    last_alarm=
     log "RTC SUSPEND seconds=$REMAIN"
     sync
     rtcwake -d /dev/rtc0 -m mem -s "$REMAIN" >&3 2>&1
@@ -107,10 +122,12 @@ while :; do
     log "RTC RESUME exit=$RC"
     if [ "$RC" -ne 0 ]; then
         log "RTC BUSY OR FAILED - rechecking deadline"
-        short_wait
+        short_wait "$backoff"
+        [ "$backoff" -ge 60 ] || backoff=$((backoff * 2))
     elif [ "$(date +%s)" -lt "$((DUE - 5))" ]; then
         log "EARLY WAKE - rechecking deadline"
-        short_wait
+        short_wait "$backoff"
+        [ "$backoff" -ge 60 ] || backoff=$((backoff * 2))
     fi
 done
 }
@@ -120,8 +137,17 @@ wait_wifi() {
     command -v ip >/dev/null 2>&1 || return 0
     ticks=0
     while ! ip route 2>/dev/null | grep -q '^default .*dev wlan0'; do
+        if [ "$ticks" = 2 ] && [ "$wifi_tried" = 0 ] && command -v wpa_cli >/dev/null 2>&1; then
+            wifi_tried=1
+            if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=DISCONNECTED$'; then
+                if wpa_cli -i wlan0 reconnect 2>/dev/null | grep -q '^OK'; then
+                    log "WIFI reconnect requested"
+                fi
+            fi
+        fi
         if [ "$ticks" -ge 5 ]; then
             log "WIFI route unavailable after 10s - trying HTTPS"
+            ip route >&3 2>/dev/null
             return
         fi
         sleep 2
@@ -141,6 +167,7 @@ fetch_file() {
 }
 sync_board() {
     expected=
+    reason=network
     published_slot=
     if fetch_file weather.meta "$STATE/meta"; then
         read -r version published_slot generated crc size extra < "$STATE/meta" || return 1
@@ -149,16 +176,30 @@ sync_board() {
         esac
         [ "$version" = v1 ] && [ -z "$extra" ] || return 1
         expected="$crc $size"
+        now_sync=$(date +%s)
+        if [ "$generated" -gt "$((now_sync + 300))" ] || [ "$generated" -lt "$((published_slot - 900))" ]; then
+            log "INVALID metadata time"
+            return 1
+        fi
+        if [ "$published_slot" -lt "$SLOT" ]; then
+            reason=late
+        fi
+        if [ -s "$BASE/weather.png" ] && [ -f "$STATE/accepted" ] &&
+           read -r accepted < "$STATE/accepted" && [ "$generated" -lt "$accepted" ]; then
+            log "SYNC older publication ignored"
+            return 1
+        fi
         if [ "$FORCE_FETCH" = 0 ] && [ -f "$BASE/weather.png" ] && [ "$(cksum < "$BASE/weather.png")" = "$expected" ]; then
             log "DOWNLOAD skipped - local image verified slot=$published_slot generated=$generated"
+            echo "$generated" > "$STATE/accepted"
             [ "$published_slot" -ge "$SLOT" ]
             return
         fi
     else
         status=$?
         [ "$status" != 2 ] || return 2
-        [ "$HTTP" = 404 ] || return 1
-        log "LEGACY publication - freshness unknown"
+        if [ "$HTTP" = 404 ]; then log "META missing - retaining verified local image"; fi
+        return 1
     fi
     fetch_file weather.png "$TMP" || return $?
     if [ -n "$expected" ] && [ "$(cksum < "$TMP")" != "$expected" ]; then
@@ -174,6 +215,7 @@ sync_board() {
         mv "$TMP" "$BASE/weather.png" || return 1
         log "DOWNLOAD OK - new image slot=${published_slot:-unknown}"
     fi
+    if [ -n "$expected" ]; then echo "$generated" > "$STATE/accepted"; fi
     if [ "$FORCE_FETCH" = 1 ]; then FIRST=1; FORCE_FETCH=0; fi
     [ -n "$published_slot" ] && [ "$published_slot" -ge "$SLOT" ]
 }
@@ -221,20 +263,10 @@ show_board() {
     fi
 }
 while :; do
+rotate_log
 log "CYCLE START"
 CYCLE_START=$(date +%s)
-for tool in fbink convert magick python python3; do
-    command -v "$tool" >/dev/null 2>&1 && log "GRAPHICS $tool available"
-done
-for p in /sys/class/power_supply/*/capacity; do
-    [ -r "$p" ] && log "BATTERY $p=$(cat "$p")%"
-done
-if command -v lipc-get-prop >/dev/null 2>&1; then
-    log "POWER $(lipc-get-prop com.lab126.powerd state 2>/dev/null)"
-    log "BATTERY LIPC $(lipc-get-prop com.lab126.powerd battLevel 2>/dev/null)"
-fi
-if command -v ip >/dev/null 2>&1; then ip route >&3 2>/dev/null; fi
-# Allow the network to reconnect after resume.
+wifi_tried=0
 # Pick the most recent slot on startup or after a missed wake.
 set -- $(TZ="$WARSAW" date -d "@$CYCLE_START" '+%H %M %S')
 [ "$#" = 3 ] || set -- $(TZ="$WARSAW" date "+%H %M %S")
@@ -251,9 +283,10 @@ if [ -f "$FORCE_FILE" ] && rm "$FORCE_FILE"; then manual=1; fi
 if [ "$manual" = 0 ] && [ "$hm" -ge 112 ] && [ "$hm" -lt 530 ]; then
     log "NIGHT PAUSE - retaining local image"
 else
+    priority=0
     if [ "$hm" -ge 100 ] && [ "$hm" -lt 112 ] ||
-       [ "$hm" -ge 530 ] && [ "$hm" -lt 600 ]; then FIRST=1; fi
-    FORCE_FETCH=$REPAIR_NEXT
+       [ "$hm" -ge 530 ] && [ "$hm" -lt 600 ]; then priority=1; fi
+    FORCE_FETCH=0
     if [ "$manual" = 1 ]; then FORCE_FETCH=1; fi
     if [ "$FORCE_FETCH" = 1 ]; then
         log "FORCE fetch and full redraw manual=$manual"
@@ -277,14 +310,25 @@ else
             show_board
             attempt=$((attempt+1))
             now=$(date +%s)
-            case "$attempt" in 1) delay=30;; 2) delay=90;; 3) delay=180;; 4) delay=240;; *) break;; esac
-            retry=$((now+delay))
-            [ "$retry" -le "$((SLOT+660))" ] || break
+            # Deadlines relative to the slot prevent retries from drifting into the next cycle.
+            if [ "$priority" = 1 ]; then
+                offsets="60 180 360 630"
+                [ "$hm" -lt 530 ] || offsets="$offsets 1080"
+            elif [ "$reason" = late ]; then
+                offsets="180 540 900"
+            else
+                offsets="45 180 480"
+            fi
+            retry=0
+            for offset in $offsets; do
+                candidate=$((SLOT+offset))
+                if [ "$candidate" -gt "$((now+10))" ]; then retry=$candidate; break; fi
+            done
+            [ "$retry" -gt 0 ] && [ "$attempt" -le 5 ] || break
             log "SYNC pending slot=$SLOT retry=$retry"
             wait_until "$retry"
         done
     fi
-    if [ "$confirmed" = 1 ]; then REPAIR_NEXT=0; else REPAIR_NEXT=1; fi
     [ "$confirmed" = 1 ] || log "SYNC unconfirmed slot=$SLOT - keeping latest available image"
     unset TOKEN
 fi
