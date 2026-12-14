@@ -1,8 +1,6 @@
 name: Pogoda Kindle
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '25,55 4-22 * * *'
 permissions:
   contents: write
 concurrency:
