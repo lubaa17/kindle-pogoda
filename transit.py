@@ -85,17 +85,12 @@ def local_display_slot(now):
     cron = os.getenv("KINDLE_SCHEDULE_CRON", "").split()
     if not cron:
         return now
-    minute = int(cron[0])
-    hours = set()
-    for part in cron[1].split(","):
-        start, sep, end = part.partition("-")
-        hours.update(range(int(start), int(end or start) + 1))
-    scheduled = now.replace(minute=minute, second=0, microsecond=0)
-    while scheduled > now or scheduled.hour not in hours:
-        scheduled -= timedelta(hours=1)
-    target = scheduled + timedelta(minutes=10)
-    # A heavily delayed run should use the current time for its departures.
-    return target if next_local_display(target) > now else now
+    # Jobs can be late, including across midnight. Use the actual render
+    # minute unless we are inside the lead time for the upcoming display.
+    upcoming = next_local_display(now)
+    if upcoming - now <= timedelta(minutes=10):
+        return upcoming
+    return now.replace(second=0, microsecond=0)
 
 
 def next_local_display(now):
