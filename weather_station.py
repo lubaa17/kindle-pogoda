@@ -583,6 +583,13 @@ def mzk_layout(icon, label, departures, tz, marked=(), stop_mark=""):
 
 
 MZK_STYLE = """
+.mzk .closure {display:flex;align-items:center;justify-content:center;gap:.45em;
+               white-space:nowrap;font:bold 20px/1.1 DejaVu Sans;letter-spacing:-.025em}
+.mzk .closure > * {flex:none}
+.mzk .closure .transport-icon {width:1.15em;height:1.15em}
+.mzk .closure .detour {width:1.2em;height:1.2em;font-size:.94em;line-height:1}
+.mzk .closure strong {border-left:2px solid #777;padding-left:.5em}
+
 .route-id {display:inline-flex;align-items:center;gap:2px;flex:none}
 .mzk .detour {display:inline-grid;place-items:center;vertical-align:middle;border-radius:50%;
               background:#111;color:#fff;font:bold 11px/15px DejaVu Sans;width:15px;height:15px;flex:none}
@@ -795,6 +802,7 @@ def build_html():
     stops = notice.get("stops", ()) if isinstance(notice, dict) else ()
     marked = notice.get("lines", ()) if isinstance(notice, dict) else ()
     affected = notice.get("trips") if isinstance(notice, dict) else None
+    closure_banner = ""
     mzk_parts = []
     for i, ((icon, label), departures, missing) in enumerate(zip(mzk_labels, groups, unavailable), 1):
         stop_mark = DETOUR_MARK if i-1 in stops else ""
@@ -818,6 +826,9 @@ def build_html():
             times.append("Brak części danych" if times else "Brak danych")
         if stop_mark and not times:
             times.append("Czasowe zamknięcie")
+            full_stop = ("Chełmińska / Kraszewskiego", "Śniadeckich", "Korczaka / Wyspiańskiego")[i-1]
+            closure_banner = (f'<div class="mzk-stop closure">{ui_icon(icon)}<b>{full_stop}</b>'
+                              f'{stop_mark}<strong>Czasowe zamknięcie</strong></div>')
         if times:
             layout = "" if missing or partial else mzk_layout(icon, label, departures, now.tzinfo, marked, stop_mark)
             alternate = f"<template>{layout}</template>" if layout else ""
@@ -826,6 +837,8 @@ def build_html():
                              f'<b>{label}</b>{stop_mark}</div>{" ".join(times)}{alternate}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
+    if closure_banner and len(mzk_parts) == 1:
+        mzk_parts = [closure_banner]
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
     rooms_size = ' style="height:290px"' if not mzk_parts else ''
 
@@ -1131,6 +1144,14 @@ def build_html():
         }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
+        const closure = mzk.querySelector('.closure');
+        if (closure) {{
+          for (let size=31; size>=14; size--) {{
+            closure.style.fontSize=size+'px';
+            if (closure.scrollWidth<=closure.clientWidth && closure.scrollHeight<=closure.clientHeight) break;
+          }}
+          return;
+        }}
         const originals = [...mzk.querySelectorAll('.mzk-stop')];
         const tight = originals.length === 3;
         mzk.classList.toggle('tight', tight);
