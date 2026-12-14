@@ -238,8 +238,10 @@ def dated_stop_closures(document, tz):
                           for value in match.groups()[1:])
         except ValueError:
             continue
-        if end <= begin:
+        if end == begin:
             continue
+        if end < begin:
+            end += timedelta(days=1)
         for item in listing.find_all("li", recursive=False):
             label = item.get_text(" ", strip=True).removesuffix(".").casefold()
             for line, (group, _, stop, _, _) in LINES.items():
@@ -303,7 +305,12 @@ def recent_notices(now):
     closures = []
     for item in feed.findall("./channel/item"):
         title = item.findtext("title", "")
-        published = parsedate_to_datetime(item.findtext("pubDate"))
+        try:
+            published = parsedate_to_datetime(item.findtext("pubDate") or "")
+        except (ValueError, TypeError, OverflowError):
+            continue
+        if published.tzinfo is None:
+            continue
         if timedelta() <= now - published < timedelta(days=7) and re.search(
                 r"objazd|remont|zamkni|zmian|utrudn", title, re.I):
             relevant.append(title)
@@ -364,17 +371,21 @@ def departure_board(now):
     if not any(row[0] == date(2026, 11, 1) for row in index.get("21", [])):
         index.setdefault("21", []).append((date(2026, 11, 1), date(2026, 11, 30), NOVEMBER_21))
     active_closures = [(group, begin, finish) for group, begin, finish in closures
-                       if begin < end and finish > current]
+                       if begin < (end if group == LINES["N"][0] else short_end) and finish > current]
     alerts = {"stops": {group for group, _, _ in active_closures}, "lines": set(), "trips": set()}
     for title in notices:
         logging.info("Komunikat MZK do sprawdzenia: %s", title)
     first = now.date() - timedelta(days=1)
-    last = end.astimezone(now.tzinfo).date()
+    # The upper bound is exclusive. A new timetable starting at midnight
+    # must not mark the previous evening as incomplete.
+    last = (end.astimezone(timezone.utc) - timedelta(microseconds=1)).astimezone(now.tzinfo).date()
     with ThreadPoolExecutor(max_workers=8) as pool:
         scans = {}
         active = []
         for line, (group, *_) in LINES.items():
-            for n in range((last - first).days + 1):
+            line_last = last if line == "N" else (
+                short_end.astimezone(timezone.utc) - timedelta(microseconds=1)).astimezone(now.tzinfo).date()
+            for n in range((line_last - first).days + 1):
                 day = first + timedelta(days=n)
                 candidates = [v for v in index.get(line, [])
                               if v[0] <= day and (v[1] is None or day <= v[1])]
@@ -382,7 +393,7 @@ def departure_board(now):
                     if day >= now.date():
                         unavailable[group] = True
                     continue
-                url = max(candidates)[2]
+                url = max(candidates, key=lambda version: version[0])[2]
                 if (url, line) not in scans:
                     scans[url, line] = pool.submit(read_line, url, line)
                 active.append((line, group, day, scans[url, line]))
@@ -394,19 +405,20 @@ def departure_board(now):
                         continue
                     wall = datetime.combine(day, time()) + timedelta(minutes=offset)
                     departure = wall.replace(tzinfo=now.tzinfo).astimezone(timezone.utc)
+                    if not current <= departure < (end if line == "N" else short_end):
+                        continue
                     if departure.astimezone(now.tzinfo).replace(tzinfo=None) != wall:
                         unavailable[group] = True
                         continue
                     if any(group == closed and begin <= departure < finish
                            for closed, begin, finish in active_closures):
                         continue
-                    if current <= departure < (end if line == "N" else short_end):
-                        if any(line == route and begin <= departure < finish
-                               for route, begin, finish in detours):
-                            alerts["lines"].add(line)
-                            alerts["trips"].add((line, departure))
-                        result[group].append((departure, line, headsign))
-            except (ValueError, OSError, IndexError, ElementTree.ParseError,
+                    if any(line == route and begin <= departure < finish
+                           for route, begin, finish in detours):
+                        alerts["lines"].add(line)
+                        alerts["trips"].add((line, departure))
+                    result[group].append((departure, line, headsign))
+            except (ValueError, OSError, IndexError, KeyError, ElementTree.ParseError,
                     requests.RequestException, subprocess.SubprocessError) as exc:
                 logging.warning("Rozkład linii %s: %s", line, exc)
                 unavailable[group] = True
