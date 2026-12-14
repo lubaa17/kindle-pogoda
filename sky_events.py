@@ -32,19 +32,60 @@ def next_observable_iss_pass(sample, now_offset):
     return None
 
 
+def _iss_orbit(now, ephem):
+    """Reuse a validated TLE for 6 h. Never extend the epoch limit on failure."""
+    from pathlib import Path
+    from datetime import datetime
+    cache = Path("iss-orbit.tle")
+    utc = now.astimezone(timezone.utc)
+
+    def decode(text):
+        name, first, second = text.strip().splitlines()
+        if first[2:7] != "25544" or second[2:7] != "25544":
+            raise ValueError("Nieprawidłowy identyfikator ISS")
+        iss = ephem.readtle(name, first, second)
+        epoch = iss._epoch.datetime().replace(tzinfo=timezone.utc)
+        if abs(utc - epoch) > timedelta(days=3):
+            raise ValueError("Nieaktualna orbita ISS")
+        return iss
+
+    saved = None
+    try:
+        stamp, data = cache.read_text("ascii").split("\n", 1)
+        age = utc - datetime.fromtimestamp(int(stamp), timezone.utc)
+        if timedelta() <= age <= timedelta(days=3):
+            saved = decode(data)
+            if age < timedelta(hours=6):
+                return saved
+    except (OSError, ValueError, OverflowError, RuntimeError):
+        pass
+    try:
+        response = requests.get(
+            "https://celestrak.org/NORAD/elements/gp.php",
+            params={"CATNR": 25544, "FORMAT": "TLE"}, timeout=(4, 8))
+        response.raise_for_status()
+        orbit = decode(response.text)
+    except (requests.RequestException, ValueError, RuntimeError) as exc:
+        if saved is not None:
+            print("ISS: wykorzystano sprawdzoną kopię orbity")
+            return saved
+        raise ValueError("Brak aktualnej orbity ISS") from exc
+    try:
+        pending = cache.with_suffix(".tmp")
+        pending.write_text(f"{int(utc.timestamp())}\n{response.text}", encoding="ascii")
+        pending.replace(cache)
+    except (OSError, UnicodeError):
+        print("ISS: nie zapisano kopii orbity")
+    return orbit
+
+
 def iss_events(now, observer_at, ephem, clouds):
-    response = requests.get(
-        "https://celestrak.org/NORAD/elements/gp.php",
-        params={"CATNR": 25544, "FORMAT": "TLE"}, timeout=(4, 8),
-    )
-    response.raise_for_status()
-    name, first, second = response.text.strip().splitlines()
-    if first[2:7] != "25544" or second[2:7] != "25544":
-        raise ValueError("Nieprawidłowy identyfikator ISS")
-    iss = ephem.readtle(name, first, second)
-    epoch = iss._epoch.datetime().replace(tzinfo=timezone.utc)
-    if abs(now - epoch) > timedelta(days=3):
-        raise ValueError("Nieaktualna orbita ISS")
+    # The visibility filter requires the Sun below -6 degrees. Check the
+    # whole search interval including the 15 minute margins before fetching.
+    if all(float(ephem.Sun(observer_at(now + timedelta(minutes=m))).alt) > 0
+           for m in range(-15, 76, 15)):
+        return []
+    iss = _iss_orbit(now, ephem)
     origin = now.astimezone(timezone.utc)
     start = origin - timedelta(minutes=15)
 
