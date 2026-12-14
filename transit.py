@@ -77,8 +77,8 @@ def hourly_display():
     return os.getenv("KINDLE_HOURLY_DISPLAY") == "1"
 
 
-LOCAL_DISPLAY_MINUTES = (0, 60, 330, *range(360, 600, 60), *range(600, 1080, 30),
-                         *range(1080, 1440, 60))
+# Warsaw wall time, matched by ALFA.sh and the private workflow (10 min lead).
+LOCAL_DISPLAY_MINUTES = (0, 60, *range(330, 780, 60), *range(780, 1321, 30), 1380)
 
 
 def local_display_slot(now):
