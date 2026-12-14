@@ -992,7 +992,9 @@ def build_html():
         place(icon,edge-size*ratio,top,size*ratio,size);
         if (warning) {{
           const y = Math.max(row.top+reserve+1,top+size-42-(code>48 ? 12 : 0));
-          place(warning,right-42,y,42,42);
+          // Move the badge slightly outwards, keeping clear of the caption and forecast.
+          const bottom = label.right + 4 > right-38 ? label.top-3 : label.bottom-2;
+          place(warning,right-38,Math.min(y+4,bottom-42),42,42);
           Object.assign(warning.style,{{background:'transparent',
             filter:'drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white)'}});
         }}
@@ -1006,7 +1008,7 @@ def build_html():
       const fullLabels = parts.map(el => el.textContent);
       const fits = () => bar.scrollWidth <= bar.clientWidth;
       const restoreLabels = () => {{
-        for (const [i, el] of parts.entries()) {{
+        for (const [i, el] of [...parts.entries()].reverse()) {{
           const previous = el.textContent;
           el.textContent = fullLabels[i];
           if (!fits()) el.textContent = previous;
@@ -1020,7 +1022,9 @@ def build_html():
           el.textContent = fullLabels[i];
         }}
         if (fits()) return;
-        for (const el of [...parts].reverse()) {{
+        for (const index of [0,1,2,3]) {{
+          const el = parts[index];
+          if (!el) continue;
           el.textContent = el.dataset.short;
           if (fits()) {{
             restoreLabels();
@@ -1036,8 +1040,9 @@ def build_html():
         }}
         // Preserve date, update and battery; truncate only remaining long information.
         const last = parts[parts.length - 1];
-        if (last && parts.length > 2) last.classList.add('top-truncate');
-        if (bar.scrollWidth > bar.clientWidth && parts.length > 3) parts[2].classList.add('top-truncate');
+        if (parts.length > 3) parts[2].textContent = parts[2].textContent.split(',')[0];
+        if (!fits() && parts.length > 3) parts[2].classList.add('top-truncate');
+        if (!fits() && last && parts.length > 2) last.classList.add('top-truncate');
         if (!fits()) city.classList.add('top-truncate');
       }};
       const fitTemperature = () => {{
