@@ -109,13 +109,16 @@ def daily_extra(day):
         record = json.loads(path.read_text(encoding="utf-8"))
         if (isinstance(record, dict) and record.get("date") == day.isoformat()
                 and isinstance(record.get("name"), str)
-                and (record["name"] or time.time() - path.stat().st_mtime < 14400)):
+                and (record["name"] == "" or (5 <= len(record["name"]) <= 68
+                     and record["name"] == " ".join(record["name"].split())
+                     and any(word in record["name"].casefold() for word in ("dzień ", "święto ", "noc "))))
+                and (record["name"] or 0 <= time.time() - path.stat().st_mtime < 14400)):
             return record["name"]
     except (OSError, ValueError):
         pass
     name = ""
     try:
-        url = f"https://www.kalbi.pl/{day.day}-{MONTH_SLUGS[day.month-1]}"
+        url = f"https://www.kalbi.pl/kartka-z-kalendarza-{day.day}-{MONTH_SLUGS[day.month-1]}-{day.year}"
         response = requests.get(url, timeout=(2, 3))
         response.raise_for_status()
         name = parse_daily(response.content)
