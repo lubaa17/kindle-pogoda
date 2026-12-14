@@ -78,7 +78,7 @@ def hourly_display():
 
 
 # Warsaw wall time, matched by ALFA.sh and the private workflow (10 min lead).
-LOCAL_DISPLAY_MINUTES = (0, 60, *range(330, 600, 60), *range(600, 1321, 30), 1380)
+LOCAL_DISPLAY_MINUTES = (0, 60, *range(330, 600, 60), *range(600, 1381, 30))
 
 
 def local_display_slot(now):
