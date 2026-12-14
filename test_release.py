@@ -489,3 +489,28 @@ class ReleaseTests(unittest.TestCase):
         from calendar_pl import parse_wikipedia
         self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Polska – Dzień Testowy</li>"), "Dzień Testowy")
         self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Jemen – Dzień Testowy</li>"), "")
+
+    def test_calendar_outage_and_recovery(self):
+        import requests
+        import os
+        from calendar_pl import daily_extra
+        day = dt.date(2026, 9, 27)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"ALFA_OCCASIONS_CACHE": tmp+"/calendar.json"}), patch("requests.get") as fetch:
+            fetch.side_effect = requests.Timeout()
+            self.assertEqual(daily_extra(day), "")
+            self.assertEqual(daily_extra(day), "")
+            self.assertEqual(fetch.call_count, 2)
+            os.utime(tmp+"/calendar.json", (1, 1))
+            fetch.side_effect = None
+            fetch.return_value.content = "<h3>Nietypowe święta:</h3><a>Dzień Testowy</a>".encode()
+            self.assertEqual(daily_extra(day), "Dzień Testowy")
+            self.assertEqual(fetch.call_count, 3)
+
+    def test_calendar_wiki_timeout_fallback(self):
+        import requests
+        from unittest.mock import Mock
+        from calendar_pl import daily_extra
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"ALFA_OCCASIONS_CACHE":tmp+"/cal.json"}), patch("requests.get") as fetch:
+            page = "<h2>Święta</h2><ul><li>Międzynarodowe<ul><li>Światowy Dzień Przykładowy</li></ul></li></ul>"
+            fetch.side_effect = [requests.Timeout(), Mock(content=page.encode())]
+            self.assertEqual(daily_extra(dt.date(2026, 9, 27)), "Światowy Dzień Przykładowy")
