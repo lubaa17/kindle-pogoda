@@ -471,3 +471,21 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(fetch.call_count,1)
             daily_extra(dt.date(2026,12,16))
             self.assertEqual(fetch.call_count,2)
+
+    def test_wiki_backup(self):
+        from calendar_pl import daily_extra
+        page = """<h2><span>Święta</span></h2><ul><li>Jemen – Dzień B</li>
+        <li>Międzynarodowe<ul><li>Europejski Dzień Języków</li></ul></li>
+        <li>Polska<ul><li>Ogólnopolski Dzień Aptekarza<sup>[2]</sup> (opis)</li></ul></li>
+        </ul><h2>Wydarzenia</h2><li>Polska – Dzień A</li>"""
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"ALFA_OCCASIONS_CACHE":tmp+"/cal.json"}), patch("requests.get") as fetch:
+            fetch.return_value.content = page.encode()
+            for _ in range(2):
+                self.assertEqual(daily_extra(dt.date(2026,9,26)), "Ogólnopolski Dzień Aptekarza")
+            self.assertEqual(fetch.call_count, 2)
+            self.assertIn("26_września", fetch.call_args.args[0])
+
+    def test_wiki_scope(self):
+        from calendar_pl import parse_wikipedia
+        self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Polska – Dzień Testowy</li>"), "Dzień Testowy")
+        self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Jemen – Dzień Testowy</li>"), "")
