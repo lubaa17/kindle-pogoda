@@ -552,6 +552,68 @@ def moon_phase_svg(illum, waxing):
         lit = f'<path d="M12 2 A10 10 0 0 {sweep} 12 22 {end} Z" fill="#fff"/>'
     return f'<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:-3px"><circle cx="12" cy="12" r="10" fill="#222"/>{lit}<circle cx="12" cy="12" r="10" fill="none" stroke="#111" stroke-width="1.5"/></svg>'
 
+def mzk_layout(icon, label, departures, tz):
+    """Provide an alternate layout only for complete, unambiguous groups."""
+    routes = {}
+    for when, line, destination in departures:
+        routes.setdefault((str(line), destination), []).append(when.astimezone(tz).strftime("%H:%M"))
+    if not routes or len(routes) > 2:
+        return ""
+    def number(line):
+        night = " night" if line == "N" else ""
+        return f'<span class="route-num{night}">{html_lib.escape(line)}</span>'
+    def clocks(times):
+        return '<i></i>'.join(f'<b>{clock}</b>' for clock in times)
+    title = html_lib.escape(label.split(" (")[0])
+    if len(routes) == 1:
+        ((line, destination), times), = routes.items()
+        return (f'<div class="mzk-stop board single"><div class="route-label">'
+                f'<strong>{ui_icon(icon)}{title}</strong>→ {html_lib.escape(destination)}</div>'
+                f'{number(line)}<div class="departures">{clocks(times)}</div></div>')
+    origin = title.replace(" - ", "<br>– ")
+    rows = "".join(f'{number(line)}<span>→ {html_lib.escape(dest)}</span>'
+                   f'<div class="departures">{clocks(times)}</div>'
+                   for (line, dest), times in routes.items())
+    return (f'<div class="mzk-stop board mixed"><strong>{ui_icon(icon)}{origin}</strong>'
+            f'<div class="route-lines">{rows}</div></div>')
+
+
+MZK_STYLE = """
+.mzk .badge, .route-num { background:transparent; color:#111; border:1px solid #444 }
+.mzk .night { background:#111; color:white; border-color:#111 }
+.mzk .board { display:flex; align-items:center; gap:8px; padding:2px 7px; white-space:nowrap; line-height:1 }
+.board strong { display:flex; align-items:center; gap:3px; font-size:14px; line-height:17px }
+.route-label { flex:none; font-size:13px; line-height:17px }
+.route-num { display:grid; place-items:center; flex:none; width:34px; height:34px;
+             font-size:23px; font-weight:bold; letter-spacing:-.04em; border-radius:6px }
+.departures { display:flex; align-items:center; justify-content:space-evenly; flex:1; gap:6px;
+              letter-spacing:-.04em; font-variant-numeric:tabular-nums; font-size:16px }
+.departures i { height:.8em; width:1px; background:#777; flex:none }
+.board.mixed strong { font-size:13px; line-height:16px }
+.route-lines { display:grid; align-items:center; flex:1; grid-template-columns:25px 1fr auto;
+               gap:2px 6px; font-size:13px }
+.route-lines .route-num { width:25px; height:17px; font-size:14px; border-radius:4px }
+.route-lines .departures { justify-content:flex-end }
+.mzk.tight .board { gap:4px; padding:2px 5px }
+.tight .route-label,.tight .board strong { font-size:12px }
+.tight .single .route-num { width:28px; height:30px; font-size:18px }
+.tight .departures { gap:3px }
+.tight .single .stack { flex-direction:column; gap:1px; font-size:17px }
+.board.single.compact {display:grid;grid-template-columns:26px 1fr;grid-template-rows:16px 18px;gap:1px 5px}
+.compact .route-label{display:flex;align-items:center;justify-content:center;gap:4px;grid-column:1/-1;font-size:11px}
+.tight .compact.single .route-num {height:17px;width:25px;font-size:14px;border-radius:4px}
+.mzk .mixed.dense {flex-direction:column;justify-content:center;gap:0;padding:0 5px}
+.mzk .mixed.dense strong {font-size:11px;line-height:12px}
+.dense .route-lines {width:100%;font-size:11px;gap:1px 4px;grid-template-columns:21px 1fr auto;flex:none}
+.dense .route-num {box-sizing:border-box;width:21px;height:13px;font-size:11px}
+.mzk .mixed.dense strong svg {height:11px;width:11px}
+.mzk .mixed.dense strong {height:12px;flex:none}
+.dense .route-lines {row-gap:0}
+.stack i { display:none }
+.mzk.wide .route-label,.wide .board.single strong { font-size:16px; line-height:18px }
+"""
+
+
 def build_html():
     now = datetime.datetime.now(ZoneInfo(TIMEZONE))
     w = fetch_weather(now)
@@ -728,14 +790,17 @@ def build_html():
             clock = when.astimezone(now.tzinfo).strftime("%H:%M")
             headsign = (f'<span class="mzk-direction">→{html_lib.escape(direction)}</span>'
                         if i != 1 else "")
-            times.append(f'<span class="mzk-trip"><span class="badge">{html_lib.escape(str(line))}</span> '
+            badge = "badge night" if line == "N" else "badge"
+            times.append(f'<span class="mzk-trip"><span class="{badge}">{html_lib.escape(str(line))}</span> '
                          f'<b>{clock}</b>{headsign}</span>')
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
         if times:
+            layout = "" if missing else mzk_layout(icon, label, departures, now.tzinfo)
+            alternate = f"<template>{layout}</template>" if layout else ""
             sparse = " mzk-sparse" if len(times) <= 2 and not missing else ""
             mzk_parts.append(f'<div class="mzk-stop{sparse}"><div class="mzk-heading">{ui_icon(icon)} '
-                             f'<b>{label}</b></div>{" ".join(times)}</div>')
+                             f'<b>{label}</b></div>{" ".join(times)}{alternate}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
     mzk_html = '<div class="mzk">' + "".join(mzk_parts) + '</div>' if mzk_parts else ''
@@ -772,7 +837,7 @@ def build_html():
 
     bat_pct = battery_reading
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body>
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{MZK_STYLE}</style></head><body>
     <div class="top">
       <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
@@ -1043,35 +1108,59 @@ def build_html():
         }}
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
-        const groups = mzk.querySelectorAll('.mzk-stop');
-        if (groups.length <= 2) for (const stop of groups) {{
-          const trips = [...stop.querySelectorAll('.mzk-trip')];
-          const incomplete = [...stop.childNodes].some(n => n.nodeType===3 && n.textContent.trim());
-          if (!incomplete && trips.length >= 1 && trips.length <= (groups.length === 1 ? 3 : 2)) {{
-            const row = document.createElement('div');
-            row.className = 'mzk-stop mzk-solo';
-            const heading = stop.querySelector('.mzk-heading').cloneNode(true);
-            const title = heading.querySelector('b');
-            if (title.textContent === 'Korczaka - Wysp.') title.textContent = 'Korczaka';
-            title.append(':');
-            row.append(heading);
-            const same = selector => new Set(trips.map(t => t.querySelector(selector)?.textContent)).size===1;
-            const shared = same('.badge') && same('.mzk-direction');
-            const tram = shared && !trips[0].querySelector('.mzk-direction');
-            trips.forEach((trip,i) => {{
-              const item = trip.cloneNode(true);
-              if (tram || (shared && i)) item.querySelector('.badge').remove();
-              if (shared && i<trips.length-1) item.querySelector('.mzk-direction')?.remove();
-              row.append(item);
-            }});
-            stop.replaceWith(row);
-            for (let size=32; size>=15; size--) {{
-              row.style.fontSize = size+'px';
-              if (row.scrollWidth<=row.clientWidth && row.scrollHeight<=row.clientHeight) break;
+        const originals = [...mzk.querySelectorAll('.mzk-stop')];
+        const tight = originals.length === 3;
+        mzk.classList.toggle('tight', tight);
+        mzk.classList.toggle('wide', originals.length === 1);
+        const boards = [];
+        for (const old of originals) {{
+          const template = old.querySelector('template');
+          if (!template) {{ old.style.flex = "1 1 "+(tight ? 290 : 380)+"px"; continue; }}
+          const card = template.content.firstElementChild.cloneNode(true);
+          const times = card.querySelector('.departures');
+          if (tight && card.classList.contains('single') && times.querySelectorAll('b').length === 2)
+            times.classList.add('stack');
+          old.replaceWith(card);
+          boards.push({{old, card}});
+        }}
+        // Reserve intrinsic space for long destinations before sharing spare width.
+        for (const {{card}} of boards) card.style.flex = '0 0 max-content';
+        const minWidths = boards.map(({{card}}) => card.offsetWidth);
+        boards.forEach(({{card}}, i) => {{
+          card.style.flex = '1 1 '+Math.round(minWidths[i]*0.55 + 0.45*760/originals.length)+'px';
+        }});
+        const overflow = e => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight;
+        for (const {{card,old}} of boards) {{
+          const times = [...card.querySelectorAll('.departures')];
+          const mixed = card.classList.contains('mixed');
+          const max = mixed ? 17 : times[0].classList.contains('stack') ? 17 :
+                      tight ? 23 : originals.length === 1 ? 32 : 29;
+          for (let size=max; size>=12; size--) {{
+            for (const t of times) t.style.fontSize=size+'px';
+            if (!overflow(card)) break;
+          }}
+          if (tight && !mixed && (overflow(card) || times[0].querySelectorAll("b").length>2 && parseInt(times[0].style.fontSize)<15)) {{
+            card.classList.add("compact");
+            times[0].classList.remove("stack");
+            for (let size=17; size>=12; size--) {{
+              times[0].style.fontSize=size+"px";
+              if (!overflow(card)) break;
             }}
-            if (row.scrollWidth>row.clientWidth || row.scrollHeight>row.clientHeight) row.replaceWith(stop);
+          }}
+          if (overflow(card) && mixed) {{
+            card.classList.add("dense");
+            card.querySelector("strong br")?.replaceWith(" ");
+            for (let size=13; size>=11; size--) {{
+              for (const t of times) t.style.fontSize=size+"px";
+              if (!overflow(card)) break;
+            }}
+          }}
+          if (overflow(card)) {{
+            old.style.flex=card.style.flex;
+            card.replaceWith(old);
           }}
         }}
+        const groups = mzk.querySelectorAll('.mzk-stop:not(.board)');
         for (const column of groups) {{
           if (!column.isConnected) continue;
           if (column.classList.contains('mzk-sparse') &&
