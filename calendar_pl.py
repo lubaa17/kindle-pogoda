@@ -35,7 +35,6 @@ EXTRA_DAYS = {
     (3, 10): "Dzień Mężczyzn", (4, 1): "Prima Aprilis",
     (5, 15): "Dzień Rodziny", (6, 3): "Dzień Roweru",
     (7, 1): "Dzień Psa", (8, 19): "Dzień Fotografii",
-    (9, 26): "Światowy Dzień Królika",
     (9, 30): "Dzień Chłopaka", (10, 1): "Dzień Kawy", (10, 31): "Halloween",
     (11, 25): "Dzień Pluszowego Misia", (12, 14): "Dzień Małpy",
     (12, 15): "Dzień Herbaty", (12, 16): "Dzień Pojednania",
@@ -159,6 +158,9 @@ def occasions(now, fixed_days, ephem):
         return usual.get(fixed) or EXTRA_DAYS.get(fixed, "")
     if move:
         return move
+    # The founding organization observes the last Saturday of September.
+    if day.month == 9 and day.weekday() == 5 and day.day >= 24:
+        return "Światowy Dzień Królika"
     if fixed in usual and not (ephem and fixed in {(3, 21), (6, 21), (9, 23), (12, 22)}):
         return usual[fixed]
     names = []
