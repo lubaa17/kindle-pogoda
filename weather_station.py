@@ -918,6 +918,50 @@ def build_html():
     </div>
     {mzk_html}<script>
     (() => {{
+      const fitHero = (icon, code) => {{
+        if (!icon) return;
+        const host = icon.parentElement;
+        const row = host.parentElement.getBoundingClientRect();
+        const warning = host.querySelector('.hero-warning');
+        const battery = host.querySelector('.sensor-battery');
+        const ink = selector => {{
+          const range = document.createRange();
+          range.selectNodeContents(document.querySelector(selector));
+          return range.getBoundingClientRect();
+        }};
+        const box = icon.viewBox.baseVal;
+        if (!box.height || !box.width) return;
+        const ratio = box.width / box.height;
+        const right = row.right - 10;
+        // Leave the precipitation and hail below the cloud unobstructed.
+        const inset = code === 0 ? 18 : code <= 2 ? 10 : code === 3 ? 19 : 32;
+        const edge = right - (warning ? inset : 0);
+        const left = ink('.temp-big').right + 9;
+        const label = ink('.desc-big');
+        const reserve = battery ? 17 : 0;
+        const limit = !warning ? 138 : row.height <= 90 ? 100 : 121;
+        let size = Math.min(limit, (edge-left)/ratio, row.height+16-reserve);
+        // Extend beside the caption only when its text and Tuya symbol fit.
+        if (edge-size*ratio < label.right+7) {{
+          size = Math.min(size, Math.max((edge-label.right-7)/ratio, row.height-5-reserve));
+        }}
+        if (size <= 0) return;
+        const top = row.top + reserve + Math.max(1,(row.height-size-reserve)/2);
+        Object.assign(host.style,{{position:'relative',overflow:'visible'}});
+        const origin = host.getBoundingClientRect();
+        const place = (el,x,y,width,height) => Object.assign(el.style,{{
+          position:'absolute', left:(x-origin.left)+'px', top:(y-origin.top)+'px',
+          width:width+'px',height:height+'px',transform:'none',bottom:'auto',right:'auto'
+        }});
+        place(icon,edge-size*ratio,top,size*ratio,size);
+        if (warning) {{
+          const y = Math.max(row.top+reserve+1,top+size-42-(code>48 ? 12 : 0));
+          place(warning,right-42,y,42,42);
+          Object.assign(warning.style,{{background:'transparent',
+            filter:'drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white)'}});
+        }}
+        if (battery) place(battery,right-23,row.top+1,23,14);
+      }};
       const hero = document.querySelector('.hero-icon svg');
       if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
       const bar = document.querySelector('.top-l');
@@ -1142,6 +1186,7 @@ def build_html():
           det.style.removeProperty('font-size');
           layoutMetrics();
         }}
+        fitHero(hero, {int(wmo) if wmo is not None else -1});
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
         const closure = mzk.querySelector('.closure');
