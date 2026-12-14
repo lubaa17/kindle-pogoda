@@ -40,7 +40,7 @@ rotate_log() {
     fi
 }
 rotate_log
-log "START ALFA-33-r3"
+log "START ALFA-34-r4"
 for p in /sys/class/rtc/rtc*/wakealarm /sys/power/state; do
     [ -e "$p" ] && log "AVAILABLE $p"
 done
@@ -275,7 +275,7 @@ hm=$((100*h+m))
 age=$((60*m+sec))
 case "$h" in
     5|6|7|8|9) age=$((60 * ((m + 30) % 60) + sec));;
-    10|11|12|13|14|15|16|17|18|19|20|21) [ "$m" -lt 30 ] || age=$((age-1800));;
+    10|11|12|13|14|15|16|17|18|19|20|21|22) [ "$m" -lt 30 ] || age=$((age-1800));;
 esac
 SLOT=$((CYCLE_START-age))
 manual=0
@@ -344,7 +344,7 @@ SECOND=${3#0}
 case "${HOUR:-0}" in
     1|2|3|4) WAIT_MINUTES=$((330 - 60 * HOUR - MINUTE));;
     5|6|7|8) WAIT_MINUTES=$((60 - (MINUTE + 30) % 60));;
-    9|10|11|12|13|14|15|16|17|18|19|20|21) WAIT_MINUTES=$((30 - MINUTE % 30));;
+    9|10|11|12|13|14|15|16|17|18|19|20|21|22) WAIT_MINUTES=$((30 - MINUTE % 30));;
     *) WAIT_MINUTES=$((60 - MINUTE));;
 esac
 DUE=$((NOW + 60 * WAIT_MINUTES - SECOND))
