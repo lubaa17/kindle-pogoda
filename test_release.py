@@ -489,3 +489,26 @@ class ReleaseTests(unittest.TestCase):
         from calendar_pl import parse_wikipedia
         self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Polska – Dzień Testowy</li>"), "Dzień Testowy")
         self.assertEqual(parse_wikipedia("<h2>Święta</h2><li>Jemen – Dzień Testowy</li>"), "")
+
+
+    def test_calendar_rejects_malformed_cached_names(self):
+        from calendar_pl import daily_extra
+        day = dt.date(2027, 9, 25)
+        page = '<h3>Nietypowe święta:</h3><a>Dzień Testowy</a>'
+        for invalid in ("   ", "x"*69, "abc", "Dzień\nTestowy"):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp, "cal.json")
+                path.write_text(json.dumps({"date": day.isoformat(), "name": invalid}))
+                with patch.dict("os.environ", {"ALFA_OCCASIONS_CACHE": str(path)}), patch("requests.get") as fetch:
+                    fetch.return_value.content = page
+                    self.assertEqual(daily_extra(day), "Dzień Testowy")
+                    self.assertIn("kartka-z-kalendarza-25-wrzesnia-2027", fetch.call_args.args[0])
+                    self.assertEqual(daily_extra(day), "Dzień Testowy")
+                    self.assertEqual(fetch.call_count, 1)
+
+    def test_daily_calendar_requests_explicit_year(self):
+        from calendar_pl import daily_extra
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"ALFA_OCCASIONS_CACHE":tmp+"/cal.json"}), patch("requests.get") as fetch:
+            fetch.return_value.content = '<h3>Nietypowe święta:</h3><a>Dzień Testowy</a>'
+            self.assertEqual(daily_extra(dt.date(2027, 1, 2)), "Dzień Testowy")
+            self.assertIn("kartka-z-kalendarza-2-stycznia-2027", fetch.call_args.args[0])
