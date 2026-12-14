@@ -454,7 +454,7 @@ class ReleaseTests(unittest.TestCase):
         from calendar_pl import occasions
         from data_providers import SPECIAL_DAYS
         with patch("calendar_pl.daily_extra", return_value="Święto dodatkowe") as remote:
-            for month, day, label in [(12,14,"Dzień Małpy"), (5,26,"Dzień Matki"),
+            for month, day, label in [(9,26,"Światowy Dzień Królika"), (12,14,"Dzień Małpy"), (5,26,"Dzień Matki"),
                                       (5,3,"Święto Konstytucji 3 Maja"), (4,5,"Wielkanoc"),
                                       (6,23,"Dzień Ojca"), (12,24,"Wigilia")]:
                 self.assertEqual(occasions(dt.datetime(2026,month,day,tzinfo=TZ), SPECIAL_DAYS, None), label)
