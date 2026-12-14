@@ -449,3 +449,25 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("Słaba bateria", sensor_battery_icon("Salon", (pct, None)))
         for pct in (0, 3):
             self.assertIn("Wymień baterię", sensor_battery_icon("Salon", (pct, None)))
+
+    def test_calendar_priorities(self):
+        from calendar_pl import occasions
+        from data_providers import SPECIAL_DAYS
+        with patch("calendar_pl.daily_extra", return_value="Święto dodatkowe") as remote:
+            for month, day, label in [(12,14,"Dzień Małpy"), (5,26,"Dzień Matki"),
+                                      (5,3,"Święto Konstytucji 3 Maja"), (4,5,"Wielkanoc"),
+                                      (6,23,"Dzień Ojca"), (12,24,"Wigilia")]:
+                self.assertEqual(occasions(dt.datetime(2026,month,day,tzinfo=TZ), SPECIAL_DAYS, None), label)
+            remote.assert_not_called()
+            self.assertEqual(occasions(dt.datetime(2026,2,2,tzinfo=TZ),SPECIAL_DAYS,None),"Święto dodatkowe")
+
+    def test_daily_calendar_cache(self):
+        from calendar_pl import daily_extra
+        page = '<h3>Nietypowe święta:</h3><a>Dzień Herbaty</a><h3>Inne</h3><a>Dzień X</a>'
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"ALFA_OCCASIONS_CACHE":tmp+"/cal.json"}), patch("requests.get") as fetch:
+            fetch.return_value.content = page
+            self.assertEqual(daily_extra(dt.date(2026,12,15)), "Dzień Herbaty")
+            self.assertEqual(daily_extra(dt.date(2026,12,15)), "Dzień Herbaty")
+            self.assertEqual(fetch.call_count,1)
+            daily_extra(dt.date(2026,12,16))
+            self.assertEqual(fetch.call_count,2)
