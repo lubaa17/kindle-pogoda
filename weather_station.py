@@ -462,7 +462,22 @@ function arrangeReadings() {
  const full=Math.floor(rect(det).width)
  const maxWidth=chart ? Math.floor(rect(chart).left-rect(det).left)-5 : full
  const h=Math.floor((pollen ? rect(pollen).top-1 : rect(det).bottom)-rect(det).top)
- const below=chart ? Math.ceil(rect(chart).bottom-rect(det).top)+2 : 0
+ // Leave the IMGW badges and the weather icon clear when lifting the chart.
+ let lift=chart ? 5 : 0
+ if(chart){
+   const area=rect(chart)
+   const description=document.createRange()
+   description.selectNodeContents(document.querySelector('.desc-big'))
+   for(const r of description.getClientRects()){
+     if(r.right>area.left-3)lift=Math.min(lift,Math.max(0,Math.floor(area.top-r.bottom-3)))
+   }
+   for(const node of document.querySelectorAll('.weather-notice,.hero-icon,.desc-big > *, .imgw-label')){
+     const r=rect(node)
+     if(r.right>area.left-3 && r.left<area.right+3)
+       lift=Math.min(lift,Math.max(0,Math.floor(area.top-r.bottom-3)))
+   }
+ }
+ const below=chart ? Math.ceil(rect(chart).bottom-rect(det).top)-lift+7 : 0
  container.style.cssText='position:absolute;visibility:hidden;top:0;left:0;width:'+maxWidth+'px'
  det.append(container)
  const head=Math.min(45,Math.max(34,h-82))
@@ -523,13 +538,13 @@ function arrangeReadings() {
    const r=rect(e)
    return e.scrollWidth>e.clientWidth+1 || r.right>rect(det).right+0.5 ||
      r.bottom>rect(det).top+h+0.5 ||
-     (chart && r.right>rect(chart).left-2 && r.top<rect(chart).bottom)
+     (chart && r.right>rect(chart).left-2 && r.top<rect(chart).bottom-lift+6)
  })
  if(invalid){container.remove();return}
  container.style.position='relative'
  container.style.visibility='visible'
  container.style.height=h+'px'
- if(chart)Object.assign(chart.style,{position:'absolute',right:'0',top:'0'})
+ if(chart)Object.assign(chart.style,{position:'absolute',right:'0',top:-lift+'px'})
  old.forEach(e=>e.remove())
  det.insertBefore(container,pollen)
 }
