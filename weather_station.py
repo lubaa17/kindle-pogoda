@@ -436,6 +436,107 @@ def ui_icon(name):
     cls = "room-icon" if name in ("salon", "bed", "bear") else ("transport-icon" if name in ("tram", "bus") else "ui-icon")
     return f'<svg class="{cls}" width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
 
+READING_STYLE = """
+#readings { color:#000; position:relative; }
+#readings header div { white-space:nowrap; }
+#readings header{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#eee;border-radius:6px;align-items:center;text-align:center;line-height:1.04}
+#readings header div+div{border-left:1px solid #aaa}
+#readings header b{display:block}
+#readings article{display:flex;align-items:center;justify-content:space-between;white-space:nowrap;line-height:1;border-radius:4px;padding:0 2px}
+#readings article:nth-child(odd){background:#eee}
+#readings section{display:flex;align-items:center;gap:3px;white-space:nowrap}
+#readings article span{height:68%;width:1px;background:#aaa}
+#readings section svg{width:1.14em;height:1.06em;vertical-align:0!important}
+#readings b{font-size:calc(1em + 2px)}
+#readings small{font-size:0.87em}
+"""
+
+READING_LAYOUT = r"""
+// Measure in a hidden panel. Keep the existing layout if no complete plan fits.
+function arrangeReadings() {
+ const container=document.getElementById('variant-f').content.firstElementChild.cloneNode(true)
+ const header=container.querySelector('header'), parts=[...container.querySelectorAll('section')]
+ const rect=e=>e.getBoundingClientRect()
+ const old=[...det.children].filter(e=>e!==ring && e!==pollen)
+ const chart=ring && rect(ring).width ? ring : null
+ const full=Math.floor(rect(det).width)
+ const maxWidth=chart ? Math.floor(rect(chart).left-rect(det).left)-5 : full
+ const h=Math.floor((pollen ? rect(pollen).top-1 : rect(det).bottom)-rect(det).top)
+ const below=chart ? Math.ceil(rect(chart).bottom-rect(det).top)+2 : 0
+ container.style.cssText='position:absolute;visibility:hidden;top:0;left:0;width:'+maxWidth+'px'
+ det.append(container)
+ const head=Math.min(45,Math.max(34,h-82))
+ header.style.height=head+'px'
+ header.style.fontSize=head>=42?'14px':'12px'
+ for(const b of header.querySelectorAll('b')){
+   for(let size=head>=42?24:20;size>=14;size--){
+     b.style.fontSize=size+'px'
+     if(b.scrollWidth<=b.clientWidth && rect(b.parentElement).height<=head)break
+   }
+ }
+ parts.forEach(e=>e.style.width='max-content')
+ let best
+ for(let f=18;f>=11;f-=0.5){
+   container.style.fontSize=f+'px'
+   const widths=parts.map(e=>Math.ceil(rect(e).width)),n=parts.length
+   const wide=chart && h-below-1>=f+3.4
+   // Each bit represents a remaining measurement. Minimize rows, then unused space.
+ let memo=new Map()
+ function solve(mask){
+ if(!mask)return {cost:0,rows:[]}
+ if(memo.has(mask))return memo.get(mask)
+ let b={cost:Infinity}
+ for(let m=mask;m;m=(m-1)&mask){
+ if(!wide&&!(m&(mask&-mask)))continue
+ let ids=parts.map((_,j)=>j).filter(j=>m&(1<<j))
+ let spare=(mask===m&&wide?full:maxWidth)-5-ids.reduce((v,j)=>v+widths[j],0)-(ids.length-1)*11
+ if(spare<0)continue
+ let next=solve(mask^m); if(!next.rows)continue
+ let cost=ids[0]*mask*20+next.cost+1e6+spare*spare+(ids.at(-1)-ids[0])*700
+ if(cost<b.cost)b={cost,rows:[ids,...next.rows]}
+ }
+ memo.set(mask,b);return b
+ }
+ let plan=solve((1<<n)-1)
+
+   if(!plan.rows)continue
+   const room=h-head-2, count=plan.rows.length
+   const last=wide ? Math.min(room/count,h-below-1) : room/count
+   if(last<f+3.4 || (count===1 && wide && head+1<below))continue
+   best={rows:plan.rows,last,wide,normal:(room-last)/Math.max(1,count-1)}
+   break
+ }
+ if(!best){container.remove();return}
+ for(const ids of best.rows){
+   const row=document.createElement('article')
+   const last=ids===best.rows[best.rows.length-1]
+   if(ids===best.rows[0])row.style.marginTop='1px'
+   row.style.height=(last?best.last:best.normal)+'px'
+   if(last && best.wide)row.style.width=full+'px'
+   ids.forEach((id,k)=>{
+     if(k)row.append(document.createElement('span'))
+     row.append(parts[id])
+   })
+   container.append(row)
+ }
+ const invalid=[...container.querySelectorAll('article,header div,section,b')].some(e=>{
+   const r=rect(e)
+   return e.scrollWidth>e.clientWidth+1 || r.right>rect(det).right+0.5 ||
+     r.bottom>rect(det).top+h+0.5 ||
+     (chart && r.right>rect(chart).left-2 && r.top<rect(chart).bottom)
+ })
+ if(invalid){container.remove();return}
+ container.style.position='relative'
+ container.style.visibility='visible'
+ container.style.height=h+'px'
+ if(chart)Object.assign(chart.style,{position:'absolute',right:'0',top:'0'})
+ old.forEach(e=>e.remove())
+ det.insertBefore(container,pollen)
+}
+arrangeReadings()
+
+"""
+
 def fmt(v, unit="", digits=0):
     if v is None: return "—"
     value = round(v, digits)
@@ -728,9 +829,9 @@ def build_html():
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
     p_sum = sum(amounts) if all(v is not None for v in amounts) else None
-    sum_label = "" if p_sum is None or p_sum == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
+    sum_label = "" if p_sum is None or round(p_sum, 1) == 0 else f' &bull; Suma: <b>{fmt(p_sum," mm",1)}</b>'
     p_prob = max(probs) if all(v is not None for v in probs) else None
-    probability_label = f'szansa maks. <b>{fmt(p_prob,"%")}</b>' if p_prob is not None else ""
+    probability_label = f'szansa maks. <b>{fmt(p_prob,"%")}</b>' if p_prob is not None and p_prob > 0 else ""
     if not probability_label:
         sum_label = sum_label.removeprefix(" &bull; ")
     outlook = (f'<div class="prec-detail">{ui_icon("clock")} 5 h: {probability_label}{sum_label}</div>'
@@ -909,13 +1010,42 @@ def build_html():
 
     bat_pct = battery_reading
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}</style></head><body>
+    def measurement(icon, label, value, note=""):
+        hint = f"<small>{note}</small>" if note else ""
+        return f'<section>{icon}{label}<b>{html_lib.escape(value)}</b>{hint}</section>'
+
+    rain = []
+    if probability_label:
+        rain.append("maks. " + fmt(p_prob, "%"))
+    if sum_label:
+        rain.append(fmt(p_sum, " mm", 1).replace(",0 mm", " mm"))
+    details = []
+    if rain:
+        details.append(measurement(ui_icon("clock"), "Opady 5 h", " · ".join(rain)))
+    if uv is not None and round(uv, 1) > 0:
+        details.append(measurement(ui_icon("uv"), "UV", fmt(uv, digits=1)))
+    details.append(measurement(ui_icon("gauge"), "Ciśnienie", fmt(press, " hPa") + (" " + p_arr if p_arr != "—" else "")))
+    if dew is not None:
+        details.append(measurement(ui_icon("dew"), "Punkt rosy", fmt(dew, "°C", 1)))
+    if visibility is not None:
+        details.append(measurement(ui_icon("eye"), "Widoczność", visibility_label))
+    if cloud_cover is not None:
+        details.append(measurement(ui_icon("cloud"), "Chmury", fmt(cloud_cover, "%")))
+    details.append(measurement(bio_ico, "Biomet", bio_txt, "(szac.)" if bio_ico else ""))
+    details.append(measurement(ui_icon("leaf"), "PM2,5", air_text))
+    readings = f"""<template id="variant-f"><main id="readings"><header>
+      <div>Odczuwalna<b>{fmt(feels, "°C")}</b></div>
+      <div>Wiatr {wind_dir}<b>{fmt(wind, " km/h")}</b></div>
+      <div>Wilgotność<b>{fmt(hum, "%")}</b></div>
+    </header>{"".join(details)}</main></template>"""
+
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}{READING_STYLE}</style></head><body>
     <div class="top">
       <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
     </div>
     <div class="main">
-      <div class="left-col">
+      {readings}<div class="left-col">
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in STORMS else ''}">{weather_svg(wmo, t_now, 192, detail)}{battery_icons["outdoor"]}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
@@ -1227,6 +1357,7 @@ def build_html():
           det.style.removeProperty('font-size');
           layoutMetrics();
         }}
+        {READING_LAYOUT}
         fitHero(hero, {int(wmo) if wmo is not None else -1});
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
