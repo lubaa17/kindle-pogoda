@@ -512,3 +512,13 @@ class ReleaseTests(unittest.TestCase):
             fetch.return_value.content = '<h3>Nietypowe święta:</h3><a>Dzień Testowy</a>'
             self.assertEqual(daily_extra(dt.date(2027, 1, 2)), "Dzień Testowy")
             self.assertIn("kartka-z-kalendarza-2-stycznia-2027", fetch.call_args.args[0])
+
+
+    def test_rabbit_day_moves_with_year(self):
+        from calendar_pl import occasions
+        with patch("calendar_pl.daily_extra", return_value=""):
+            for year, day in ((2026, 26), (2027, 25), (2028, 30)):
+                self.assertEqual(occasions(dt.datetime(year, 9, day, tzinfo=TZ), {}, None),
+                                 "Światowy Dzień Królika")
+            self.assertEqual(occasions(dt.datetime(2027, 9, 26, tzinfo=TZ), {}, None), "")
+            self.assertEqual(occasions(dt.datetime(2028, 9, 23, tzinfo=TZ), {}, None), "")
