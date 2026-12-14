@@ -371,3 +371,81 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual(fill.get("y") if fill is not None else None, top)
         for code in (None, 68, 95, 97, 99):
             self.assertEqual(ET.fromstring(precipitation_icon(code)).text, "—")
+
+    def test_midnight_stop_closure(self):
+        from bs4 import BeautifulSoup
+        from transit import dated_stop_closures
+        body = ("<p>31.12.2026 r., w godzinach 23:30–01:20, z użytkowania zostaną "
+                "wyłączone następujące przystanki autobusowe:</p>"
+                "<ul><li>Śniadeckich – w obu kierunkach</li></ul>")
+        self.assertEqual(dated_stop_closures(BeautifulSoup(body, "html.parser"), TZ),
+                         [(1, dt.datetime(2026, 12, 31, 23, 30, tzinfo=TZ),
+                           dt.datetime(2027, 1, 1, 1, 20, tzinfo=TZ))])
+
+    def test_invalid_rss_entry_does_not_discard_other_detours(self):
+        import transit
+        feed = """<rss><channel><item><title>Zmiana</title></item>
+          <item xmlns:content="http://purl.org/rss/1.0/modules/content/">
+          <title>Objazd</title><pubDate>Mon, 14 Dec 2026 10:00:00 +0100</pubDate>
+          <content:encoded><![CDATA[<p>14.12.2026 w godzinach 23:30–01:00 linie 19 i N pojadą objazdem.</p>]]></content:encoded>
+          </item></channel></rss>"""
+        with patch.object(transit, "get", return_value=SimpleNamespace(content=feed.encode())):
+            changes = transit.recent_notices(dt.datetime(2026, 12, 14, 14, tzinfo=TZ))[3]
+        self.assertEqual([(line, end.day) for line, _, end in changes], [("19", 15), ("N", 15)])
+
+    def test_display_plan_all_slots(self):
+        import transit
+        self.assertEqual(len(transit.LOCAL_DISPLAY_MINUTES), 37)
+        for date in (dt.date(2027, 3, 28), dt.date(2027, 10, 31)):
+            start = dt.datetime.combine(date, dt.time(), TZ)
+            for minute in transit.LOCAL_DISPLAY_MINUTES:
+                slot = start + dt.timedelta(minutes=minute)
+                with patch.dict("os.environ", {"KINDLE_LOCAL_DISPLAY":"1", "KINDLE_SCHEDULE_CRON":"scheduled"}):
+                    self.assertEqual(transit.departure_window_start(slot-dt.timedelta(minutes=7)), slot)
+                    self.assertGreater(transit.next_update(slot), slot)
+
+    def test_midnight_expiry_and_overnight_n(self):
+        import transit
+        now = dt.datetime(2026, 12, 31, 23, tzinfo=TZ)
+        index = {line: [(now.date(), None if line == "N" else now.date(), line)]
+                 for line in transit.LINES}
+        def scan(url, line):
+            return [[(40, "Poniatowskiego"), (330, "Poniatowskiego")]]*3 if line == "N" else [[],[],[]]
+        with patch.dict("os.environ", {"KINDLE_LOCAL_DISPLAY":"1","KINDLE_SCHEDULE_CRON":""}), \
+             patch.object(transit, "get", return_value=SimpleNamespace(content=b"x")), \
+             patch.object(transit, "versions", return_value=index), \
+             patch.object(transit, "recent_notices", return_value=([],{},[],[])), \
+             patch.object(transit, "read_line", side_effect=scan):
+            groups, unavailable, _ = transit.departure_board(now)
+        self.assertFalse(any(unavailable))
+        self.assertEqual(groups[2], [(dt.datetime(2027, 1, 1, 0, 40, tzinfo=TZ), "N", "Poniatowskiego")])
+
+    def test_blank_render_preserves_previous_board(self):
+        from PIL import Image
+        import weather_station
+        def blank(command, **kwargs):
+            path = next(x.split("=", 1)[1] for x in command if x.startswith("--screenshot="))
+            Image.new("L", (800,600), 255).save(path)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"CHROMIUM_BIN":"mock"}), \
+             patch.object(weather_station.subprocess, "run", side_effect=blank):
+            target = Path(tmp, "previous.png")
+            target.write_bytes(b"previous")
+            with self.assertRaises(ValueError):
+                weather_station.render_png(target)
+            self.assertEqual(target.read_bytes(), b"previous")
+
+    def test_missing_lunar_texture_keeps_phase(self):
+        from weather_station import realistic_moon_img
+        with patch("weather_station.Image.open", side_effect=OSError):
+            crescent = realistic_moon_img(20, True, 60)
+            self.assertIn('width="60"', crescent)
+            self.assertNotEqual(crescent, realistic_moon_img(20, False, 60))
+
+    def test_battery_thresholds(self):
+        from weather_station import sensor_battery_icon
+        for pct in (11, 80, 100):
+            self.assertEqual(sensor_battery_icon("Salon", (pct, None)), "")
+        for pct in (4, 10):
+            self.assertIn("Słaba bateria", sensor_battery_icon("Salon", (pct, None)))
+        for pct in (0, 3):
+            self.assertIn("Wymień baterię", sensor_battery_icon("Salon", (pct, None)))
