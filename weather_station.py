@@ -583,6 +583,21 @@ def mzk_layout(icon, label, departures, tz, marked=(), stop_mark=""):
 
 
 MZK_STYLE = """
+.mzk .express {display:flex;align-items:center;justify-content:space-evenly;gap:7px;
+  padding:1px 5px;line-height:1;white-space:nowrap;letter-spacing:-.03em}
+.express > * {flex:none;display:flex;align-items:center;gap:4px}
+.express .origin {font-size:clamp(13px,.61em,18px);line-height:1.04}
+.express .transport-icon {width:1.15em;height:1.15em}
+.express .route-num {width:auto;min-width:32px;height:34px;padding:0 3px;font-size:min(.92em,25px)}
+.express .dest {font-size:clamp(12px,.56em,19px);letter-spacing:-.025em}
+.express .ride + .ride {border-left:1px solid #888;padding-left:7px}
+.express.stacked .ride {display:grid;grid-template-columns:auto auto;gap:0 6px;text-align:center}
+.express.stacked .route-num {grid-row:1/3;min-width:28px}
+.express.stacked .dest {font-size:13px;line-height:14px;grid-column:2}
+.express.stacked .ride b {line-height:1}
+.express.stacked .ride .detour {position:absolute;left:0;top:0}
+.express.stacked .ride:has(.detour) {position:relative;padding-left:17px}
+
 .mzk .closure {display:flex;align-items:center;justify-content:center;gap:.45em;
                white-space:nowrap;font:bold 20px/1.1 DejaVu Sans;letter-spacing:-.025em}
 .mzk .closure > * {flex:none}
@@ -820,7 +835,7 @@ def build_html():
                 on_detour = False
             flag = DETOUR_MARK if on_detour else ""
             badge = "badge night" if line == "N" else "badge"
-            times.append(f'<span class="mzk-trip"><span class="{badge}">{html_lib.escape(str(line))}</span>{flag} '
+            times.append(f'<span class="mzk-trip" data-destination="{html_lib.escape(direction)}"><span class="{badge}">{html_lib.escape(str(line))}</span>{flag} '
                          f'<b>{clock}</b>{headsign}</span>')
         if missing:
             times.append("Brak części danych" if times else "Brak danych")
@@ -833,7 +848,8 @@ def build_html():
             layout = "" if missing or partial else mzk_layout(icon, label, departures, now.tzinfo, marked, stop_mark)
             alternate = f"<template>{layout}</template>" if layout else ""
             sparse = " mzk-sparse" if len(times) <= 2 and not missing else ""
-            mzk_parts.append(f'<div class="mzk-stop{sparse}"><div class="mzk-heading">{ui_icon(icon)} '
+            state = " data-missing" if missing else " data-partial" if partial else ""
+            mzk_parts.append(f'<div class="mzk-stop{sparse}"{state}><div class="mzk-heading">{ui_icon(icon)} '
                              f'<b>{label}</b>{stop_mark}</div>{" ".join(times)}{alternate}</div>')
     if isinstance(notice, str):
         mzk_parts.append(f'<div class="mzk-notice">{html_lib.escape(notice)}</div>')
@@ -1198,6 +1214,46 @@ def build_html():
           return;
         }}
         const originals = [...mzk.querySelectorAll('.mzk-stop')];
+        if (originals.length === 1 && mzk.children.length === 1) {{
+          const old = originals[0];
+          const trips = [...old.querySelectorAll('.mzk-trip')];
+          const routes = new Set(trips.map(t => t.querySelector('.badge').textContent+'|'+
+            (t.querySelector('.mzk-direction')?.textContent || '')));
+          if (trips.length && !old.hasAttribute('data-missing') &&
+              (routes.size > 1 || trips.length === 1 || old.hasAttribute('data-partial'))) {{
+            const bar = old.cloneNode(true);
+            bar.className = 'mzk-stop express';
+            bar.querySelector('template')?.remove();
+            const origin = bar.querySelector('.mzk-heading');
+            origin.className = 'origin';
+            const name = origin.querySelector('b');
+            name.textContent = name.textContent.split(' (')[0];
+            if (name.textContent.includes(' - ')) {{
+              const parts = name.textContent.split(' - ');
+              name.replaceChildren(parts[0],document.createElement('br'),'– '+parts[1]);
+            }}
+            for (const ride of bar.querySelectorAll('.mzk-trip')) {{
+              ride.className = 'ride';
+              const badge = ride.querySelector('.badge');
+              badge.classList.replace('badge','route-num');
+              const dest = ride.querySelector('.mzk-direction');
+              if (!dest) {{ const extra=document.createElement('span'); extra.className='dest'; extra.textContent='→ '+ride.dataset.destination; ride.append(extra); continue; }}
+              dest.className = 'dest';
+              dest.textContent = '→ '+dest.textContent.slice(1);
+            }}
+            old.replaceWith(bar);
+            for (let size=33;size>=17;size--) {{
+              bar.style.fontSize = size+'px';
+              if (bar.scrollWidth<=bar.clientWidth && bar.scrollHeight<=bar.clientHeight) return;
+            }}
+            bar.classList.add("stacked");
+            for (let size=23;size>=17;size--) {{
+              bar.style.fontSize = size+"px";
+              if (bar.scrollWidth<=bar.clientWidth && bar.scrollHeight<=bar.clientHeight) return;
+            }}
+            bar.replaceWith(old);
+          }}
+        }}
         const tight = originals.length === 3;
         mzk.classList.toggle('tight', tight);
         mzk.classList.toggle('wide', originals.length === 1);
