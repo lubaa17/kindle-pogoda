@@ -437,6 +437,27 @@ def ui_icon(name):
     return f'<svg class="{cls}" width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
 
 READING_STYLE = """
+.forecast-block:has(.month-strip) .hbox{height:130px;padding-block:2px}
+.forecast-block:has(.month-strip) .hbox>svg{flex-basis:51px;height:51px}
+.forecast-block:has(.month-strip) .hcols{margin:0}
+.forecast-block:has(.month-strip) .hcol svg{width:30px;height:30px}
+.forecast-block:has(.month-strip) .hbox:not(:has(.pbar)) .hprec{flex-basis:11px}
+.forecast-block:has(.month-strip) .hbox:not(:has(.pbar)) .hcol svg{width:46px;height:46px}
+.month-strip{display:flex;align-items:center;gap:5px;font-size:12px;margin:4px 1px 0;height:22px}
+.month-strip small{display:block;font-size:9px;line-height:9px}
+.month-strip section{flex:1;display:flex;height:22px;border-radius:4px;box-shadow:0 0 0 1px #999;overflow:hidden}
+.month-strip section div{position:relative;flex:none;text-align:center;white-space:nowrap;line-height:16px;font-weight:bold;font-size:12px}
+.month-strip i{position:absolute;bottom:0;width:1px;transform:translateX(-1px);background:#555}
+.band-snow{background:#222;color:white}
+.band-snow i{background:#ccc}
+.band-rain{background:#aaa;color:black}
+.band-dry{background:white;color:black}
+#readings header:has(.wind-pointer){grid-template-columns:30% 40% 30%}
+.wind-readout{display:flex;align-items:center;justify-content:center;gap:9px}
+.wind-pointer{display:flex;flex-direction:column;align-items:center;font-size:var(--dir-size);font-weight:bold;line-height:1}
+.wind-pointer svg{width:32px;height:var(--arrow-height)}
+#readings article section b{margin-left:auto}
+#readings article section{padding:0 3px}
 #readings { color:#000; position:relative; }
 #readings header div { white-space:nowrap; }
 #readings header{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#eee;border-radius:6px;align-items:center;text-align:center;line-height:1.04}
@@ -452,99 +473,80 @@ READING_STYLE = """
 """
 
 READING_LAYOUT = r"""
+for(const label of document.querySelectorAll('.month-strip section span')){
+ const band=label.parentElement
+ if(label.offsetWidth+4>band.clientWidth)label.textContent=band.dataset.count
+ if(label.offsetWidth+3>band.clientWidth)label.textContent=''
+}
 // Measure in a hidden panel. Keep the existing layout if no complete plan fits.
 function arrangeReadings() {
  const container=document.getElementById('variant-f').content.firstElementChild.cloneNode(true)
  const header=container.querySelector('header'), parts=[...container.querySelectorAll('section')]
  const rect=e=>e.getBoundingClientRect()
- const old=[...det.children].filter(e=>e!==ring && e!==pollen)
- const chart=ring && rect(ring).width ? ring : null
- const full=Math.floor(rect(det).width)
- const maxWidth=chart ? Math.floor(rect(chart).left-rect(det).left)-5 : full
- const h=Math.floor((pollen ? rect(pollen).top-1 : rect(det).bottom)-rect(det).top)
- // Leave the IMGW badges and the weather icon clear when lifting the chart.
- let lift=chart ? 5 : 0
- if(chart){
-   const area=rect(chart)
-   const description=document.createRange()
-   description.selectNodeContents(document.querySelector('.desc-big'))
-   for(const r of description.getClientRects()){
-     if(r.right>area.left-3)lift=Math.min(lift,Math.max(0,Math.floor(area.top-r.bottom-3)))
-   }
-   for(const node of document.querySelectorAll('.weather-notice,.hero-icon,.desc-big > *, .imgw-label')){
-     const r=rect(node)
-     if(r.right>area.left-3 && r.left<area.right+3)
-       lift=Math.min(lift,Math.max(0,Math.floor(area.top-r.bottom-3)))
-   }
- }
- const below=chart ? Math.ceil(rect(chart).bottom-rect(det).top)-lift+7 : 0
+ const old=[...det.children].filter(e=>e!==pollen)
+ const maxWidth=Math.floor(rect(det).width)
+ const available=Math.floor((pollen ? rect(pollen).top-1 : rect(det).bottom)-rect(det).top)
+ const spare=Math.floor(rect(document.querySelector('.days')).height)
+ const h=Math.max(available,Math.min(136,available+spare-166),Math.min(90,available+spare-136))
  container.style.cssText='position:absolute;visibility:hidden;top:0;left:0;width:'+maxWidth+'px'
  det.append(container)
- const head=Math.min(45,Math.max(34,h-82))
+ const head=Math.min(50,Math.max(31,h-84))
  header.style.height=head+'px'
- header.style.fontSize=head>=42?'14px':'12px'
+ header.style.fontSize=head>=44?'15px':'12px'
+ header.style.setProperty('--dir-size',head>=44?'17px':'13px')
+ header.style.setProperty('--arrow-height',(head-(head>=44?19:15))+'px')
  for(const b of header.querySelectorAll('b')){
-   for(let size=head>=42?24:20;size>=14;size--){
+   const cell=b.closest('div')
+   for(let size=head>=44?25:20;size>=14;size--){
      b.style.fontSize=size+'px'
-     if(b.scrollWidth<=b.clientWidth && rect(b.parentElement).height<=head)break
+     if(cell.scrollWidth<=cell.clientWidth && rect(cell).height<=head)break
    }
  }
  parts.forEach(e=>e.style.width='max-content')
+ // Prefer the A2 pairs, then pack additional values when space is tight.
+ const room=h-head-2
  let best
- for(let f=18;f>=11;f-=0.5){
+ for(let f=15.5;f>=9;f-=0.5){
    container.style.fontSize=f+'px'
-   const widths=parts.map(e=>Math.ceil(rect(e).width)),n=parts.length
-   const wide=chart && h-below-1>=f+3.4
-   // Each bit represents a remaining measurement. Minimize rows, then unused space.
- let memo=new Map()
- function solve(mask){
- if(!mask)return {cost:0,rows:[]}
- if(memo.has(mask))return memo.get(mask)
- let b={cost:Infinity}
- for(let m=mask;m;m=(m-1)&mask){
- if(!wide&&!(m&(mask&-mask)))continue
- let ids=parts.map((_,j)=>j).filter(j=>m&(1<<j))
- let spare=(mask===m&&wide?full:maxWidth)-5-ids.reduce((v,j)=>v+widths[j],0)-(ids.length-1)*11
- if(spare<0)continue
- let next=solve(mask^m); if(!next.rows)continue
- let cost=ids[0]*mask*20+next.cost+1e6+spare*spare+(ids.at(-1)-ids[0])*700
- if(cost<b.cost)b={cost,rows:[ids,...next.rows]}
- }
- memo.set(mask,b);return b
- }
- let plan=solve((1<<n)-1)
-
-   if(!plan.rows)continue
-   const room=h-head-2, count=plan.rows.length
-   const last=wide ? Math.min(room/count,h-below-1) : room/count
-   if(last<f+3.4 || (count===1 && wide && head+1<below))continue
-   best={rows:plan.rows,last,wide,normal:(room-last)/Math.max(1,count-1)}
-   break
+   const widths=parts.map(e=>Math.ceil(rect(e).width))
+   const rows=[]
+   let row=[],used=0
+   for(let j=0;j<parts.length;j++){
+     if(row.length && (used+widths[j]+11>maxWidth-5 || (row.length===2 && f>=13))){
+       rows.push(row);row=[];used=0
+     }
+     used+=widths[j]+(row.length?11:0)
+     row.push(j)
+   }
+   if(row.length)rows.push(row)
+   if(widths.some(w=>w>maxWidth-5)||room/rows.length<f+2.6)continue
+   best=rows;break
  }
  if(!best){container.remove();return}
- for(const ids of best.rows){
+ for(const ids of best){
    const row=document.createElement('article')
-   const last=ids===best.rows[best.rows.length-1]
-   if(ids===best.rows[0])row.style.marginTop='1px'
-   row.style.height=(last?best.last:best.normal)+'px'
-   if(last && best.wide)row.style.width=full+'px'
+   if(ids===best[0])row.style.marginTop='1px'
+   row.style.height=room/best.length+'px'
+   const equal=Math.floor((maxWidth-5-(ids.length-1)*11)/ids.length)
+   const balanced=ids.every(id=>rect(parts[id]).width<=equal)
    ids.forEach((id,k)=>{
      if(k)row.append(document.createElement('span'))
-     row.append(parts[id])
+     const part=parts[id]
+     part.style.flex=balanced?'1 1 0':'1 0 auto'
+     row.append(part)
    })
    container.append(row)
  }
  const invalid=[...container.querySelectorAll('article,header div,section,b')].some(e=>{
    const r=rect(e)
    return e.scrollWidth>e.clientWidth+1 || r.right>rect(det).right+0.5 ||
-     r.bottom>rect(det).top+h+0.5 ||
-     (chart && r.right>rect(chart).left-2 && r.top<rect(chart).bottom-lift+6)
+     r.bottom>rect(det).top+h+0.5
  })
  if(invalid){container.remove();return}
  container.style.position='relative'
  container.style.visibility='visible'
  container.style.height=h+'px'
- if(chart)Object.assign(chart.style,{position:'absolute',right:'0',top:-lift+'px'})
+
  old.forEach(e=>e.remove())
  det.insertBefore(container,pollen)
 }
@@ -582,16 +584,38 @@ def render_warnings(warnings, now):
              f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}</div>')
     return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
 
-def conditions_ring(title, totals, accessible_label, estimated_days=0):
+def wind_pointer(direction, speed):
+    if direction is None or speed is None or speed <= 0 or not math.isfinite(direction):
+        return ""
+    angle = direction % 360
+    label = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")[int((angle + 22.5) // 45) % 8]
+    return (f'<aside class="wind-pointer" aria-label="Wiatr z {label}">'
+            f'<svg viewBox="0 0 32 32"><g transform="rotate({angle:.2f} 16 16)">'
+            '<path d="M16 1L26 27 16 23 6 27Z" fill="#111" stroke="#111" stroke-linejoin="round"/>'
+            '<path d="M16 4L24.5 25.5 16 21.9Z" fill="#999"/></g></svg>'
+            f'{label}</aside>')
+
+
+def conditions_strip(title, totals, accessible_label, estimated_days=0):
     dry, rain, snow = totals
     days = sum(totals)
-    counts = (("dry", "Bez opadów", dry), ("rain", "Deszcz", rain), ("snow", "Śnieg/lód", snow))
-    legend = "".join(f'<span><i class="ring-{kind}"></i><b>{count}</b> {label}</span>'
-                     for kind, label, count in counts)
-    estimate = '<span class="ring-estimate">Szacunek</span>' if estimated_days else ""
-    return (f'<aside class="week-ring" aria-label="{accessible_label}"'
-            f' style="--dry-end:{dry / days * 100:.2f}%;--rain-end:{(dry + rain) / days * 100:.2f}%">'
-            f'<div><strong>{title}</strong>{estimate}{legend}</div></aside>')
+    if not days:
+        return ""
+    groups = []
+    offset = 0
+    for kind, label, count in (("snow", "Śnieg", snow), ("rain", "Deszcz", rain), ("dry", "Sucho", dry)):
+        if not count:
+            continue
+        ticks = "".join(
+            f'<i style="left:{i/count:.6%};height:{6 if (offset+i)%5 == 0 else 3}px"></i>'
+            for i in range(1, count+1) if offset+i < days)
+        caption = f"{label} {count}" if count >= 5 else str(count) if count > 1 else ""
+        groups.append(f'<div class="band-{kind}" style="width:{count/days:.6%}" data-count="{count}">'
+                      f'<span>{caption}</span>{ticks}</div>')
+        offset += count
+    estimate = '<small>Szacunek</small>' if estimated_days else ""
+    return (f'<aside class="month-strip" aria-label="{accessible_label}. Śnieg/lód {snow}, deszcz {rain}, bez opadów {dry}">'
+            f'<div><strong>{title}</strong>{estimate}</div><section>{"".join(groups)}</section></aside>')
 
 
 MONTH_NAMES = ("Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec", "Lipiec",
@@ -603,10 +627,10 @@ def precipitation_overview(now, monthly, weekly_codes):
         counts, estimated_days = monthly
         title = MONTH_NAMES[now.month - 1]
         label = f"{title}: przegląd pogody, liczba dni szacowanych na podstawie archiwum: {estimated_days}"
-        return conditions_ring(title, counts, label, estimated_days)
+        return conditions_strip(title, counts, label, estimated_days)
     codes = list(weekly_codes)[:7]
     counts = condition_counts(codes) if len(codes) == 7 else None
-    return "" if counts is None else conditions_ring("7 dni", counts, "Przegląd prognozy na 7 dni")
+    return "" if counts is None else conditions_strip("7 dni", counts, "Przegląd prognozy na 7 dni")
 
 def drop_svg(level, css_class):
     outline = "M8 1.5 C6 4.5 2.5 8 2.5 11 A5.5 5.5 0 0 0 13.5 11 C13.5 8 10 4.5 8 1.5 Z"
@@ -796,8 +820,8 @@ def build_html():
     feels = curr.get("apparent_temperature")
     hum = outdoor_humidity if outdoor_humidity is not None else curr.get("relative_humidity_2m")
     wind = curr.get("wind_speed_10m")
-    direction = curr.get("wind_direction_10m")
-    wind_dir = ("N","NE","E","SE","S","SW","W","NW")[int((direction % 360 + 22.5)//45)%8] if direction is not None else ""
+    wind_angle = curr.get("wind_direction_10m")
+    wind_dir = ("N","NE","E","SE","S","SW","W","NW")[int((wind_angle % 360 + 22.5)//45)%8] if wind_angle is not None else ""
     press = curr.get("pressure_msl")
     wmo = curr.get("weather_code")
     detail = curr.get("context")
@@ -839,7 +863,7 @@ def build_html():
         metrics.append(f'<span class="metric-uv">{ui_icon("uv")} UV: <b>{fmt(uv, digits=1)}</b></span>')
     weather_details = " ".join(metrics)
     dew_label = f'<span class="dew-label">{ui_icon("dew")} Punkt rosy: <b>{fmt(dew, "°C", 1)}</b></span>' if dew is not None else ""
-    overview_ring = precipitation_overview(now, w.get("month_conditions"), (daily.get("weather_code") or ())[1:8])
+    overview_strip = precipitation_overview(now, w.get("month_conditions"), (daily.get("weather_code") or ())[1:8])
 
     amounts = [nth(hourly.get("precipitation",()),off+i+1) for i in range(5)]
     probs = [nth(hourly.get("precipitation_probability",()),off+i+1) for i in range(5)]
@@ -880,7 +904,7 @@ def build_html():
     tmin_h, tmax_h = (min(valid),max(valid)) if valid else (0,0)
     span_h = max(1,tmax_h-tmin_h)
     xs = [int(28 + i * 55.75) for i in range(5)]
-    ys = [49 - int(((ht - tmin_h) / span_h) * 27) if ht is not None else 44 for ht in h_temps]
+    ys = [44 - int(((ht - tmin_h) / span_h) * 22) if ht is not None else 44 for ht in h_temps]
 
     bars_html = ""
     for i in range(5):
@@ -893,7 +917,7 @@ def build_html():
 
     x_first, x_last = nth(xs, 0, 28), nth(xs, -1, 251)
     pts_str = " ".join(f"{xs[i]},{ys[i]}" for i in range(5)) if len(valid)==5 else ""
-    poly_str = f"{x_first},56 {pts_str} {x_last},56" if pts_str else ""
+    poly_str = f"{x_first},50 {pts_str} {x_last},50" if pts_str else ""
     dots_svg = "".join(f'<circle cx="{xs[i]}" cy="{ys[i]}" r="3.5" fill="#111"/><text x="{xs[i]}" y="{ys[i]-8}" text-anchor="middle" font-size="11" font-weight="bold">{fmt(h_temps[i], "°C")}</text>' for i in range(5) if h_temps[i] is not None)
     h_cols = "".join(f'<div class="hcol"><b>{h_lbls[i]}{"*" if h_prec[i] is None else ""}</b>{weather_svg(h_codes[i], h_temps[i], 34, h_details[i])}</div>' for i in range(5))
 
@@ -1037,20 +1061,20 @@ def build_html():
     details = []
     if rain:
         details.append(measurement(ui_icon("clock"), "Opady 5 h", " · ".join(rain)))
-    if uv is not None and round(uv, 1) > 0:
-        details.append(measurement(ui_icon("uv"), "UV", fmt(uv, digits=1)))
-    details.append(measurement(ui_icon("gauge"), "Ciśnienie", fmt(press, " hPa") + (" " + p_arr if p_arr != "—" else "")))
+    details.append(measurement(ui_icon("leaf"), "PM2,5", air_text))
     if dew is not None:
         details.append(measurement(ui_icon("dew"), "Punkt rosy", fmt(dew, "°C", 1)))
+    if cloud_cover is not None:
+        details.append(measurement(ui_icon("cloud"), "Zachmurzenie", fmt(cloud_cover, "%")))
+    details.append(measurement(ui_icon("gauge"), "Ciśnienie", fmt(press, " hPa") + (" " + p_arr if p_arr != "—" else "")))
     if visibility is not None:
         details.append(measurement(ui_icon("eye"), "Widoczność", visibility_label))
-    if cloud_cover is not None:
-        details.append(measurement(ui_icon("cloud"), "Chmury", fmt(cloud_cover, "%")))
+    if uv is not None and round(uv, 1) > 0:
+        details.append(measurement(ui_icon("uv"), "UV", fmt(uv, digits=1)))
     details.append(measurement(bio_ico, "Biomet", bio_txt, "(szac.)" if bio_ico else ""))
-    details.append(measurement(ui_icon("leaf"), "PM2,5", air_text))
     readings = f"""<template id="variant-f"><main id="readings"><header>
       <div>Odczuwalna<b>{fmt(feels, "°C")}</b></div>
-      <div>Wiatr {wind_dir}<b>{fmt(wind, " km/h")}</b></div>
+      <div class="wind-readout"><span>Wiatr<b>{fmt(wind, " km/h")}</b></span>{wind_pointer(wind_angle, wind)}</div>
       <div>Wilgotność<b>{fmt(hum, "%")}</b></div>
     </header>{"".join(details)}</main></template>"""
 
@@ -1064,7 +1088,7 @@ def build_html():
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in STORMS else ''}">{weather_svg(wmo, t_now, 192, detail)}{battery_icons["outdoor"]}{hero_warning}</div></div>
         <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
         {warning_strip}
-        <div class="det{' weather-extra' if weather_details else ''}">{overview_ring}
+        <div class="det{' weather-extra' if weather_details else ''}">
           {precipitation_row}
           {outlook}
           <div class="paired"><span>{ui_icon('wind')} Odczuwalna: <b>{fmt(feels,"°C")}</b></span> &bull; <span>Wiatr: <b>{fmt(wind," km/h")} {wind_dir}</b></span></div>
@@ -1080,7 +1104,7 @@ def build_html():
         <div class="days">{days_html}</div>
       </div>
       <div class="right-col">
-        <div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><polygon points="{poly_str}" fill="#bbb"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>
+        <div class="forecast-block"><div class="hbox"><div class="hgrid"><div></div><div></div><div></div><div></div><div></div></div><svg width="279" height="62" style="position:relative;z-index:2"><polygon points="{poly_str}" fill="#bbb"/><polyline points="{pts_str}" fill="none" stroke="#111" stroke-width="2.5"/>{dots_svg}</svg><div class="hprec">{bars_html}</div><div class="hcols">{h_cols}</div></div>{overview_strip}</div>
         <div class="moon-section">
           <div class="astro astro-n{min(astro_count, 4)}">{realistic_moon_img(illum, waxing, 88 if not astro_count else 60 if astro_count > 1 else 72)}<div class="{astro_cls}"><b style="font-size:13.5px">{m_phase}</b>{astro_sub}</div></div>
           <div class="moon-bar" aria-label="Wschód, zachód i czas Księżyca nad horyzontem">
@@ -1300,7 +1324,7 @@ def build_html():
         }}
         const units = [];
         for (const group of [...det.children]) {{
-          if (group.matches('.week-ring, .pollen-row')) continue;
+          if (group.matches('.pollen-row')) continue;
           if (group.matches('.paired, .air-biomet')) {{
             units.push(...group.children);
           }} else {{
@@ -1332,21 +1356,16 @@ def build_html():
             }}
           }}
         }}
-        const ring = det.querySelector('.week-ring');
+
         const range = document.createRange();
         const fits = () => {{
           const panel = det.getBoundingClientRect();
           const sunTop = document.querySelector('.sun-bar').getBoundingClientRect().top;
-          const ringBox = ring?.classList.contains('ring-visible') ? ring.getBoundingClientRect() : null;
-          if (ringBox && ringBox.bottom > sunTop) return false;
           for (const row of det.children) {{
-            if (row === ring) continue;
             range.selectNodeContents(row);
             for (const r of range.getClientRects()) {{
               if (!r.width || !r.height) continue;
-              if (r.right > panel.right + 1 || r.bottom > sunTop + 1 ||
-                  (ringBox && r.top < ringBox.bottom && r.bottom > ringBox.top &&
-                   r.right > ringBox.left - 2 && r.left < ringBox.right)) return false;
+              if (r.right > panel.right + 1 || r.bottom > sunTop + 1) return false;
             }}
           }}
           const limit = document.querySelector('.mzk')?.getBoundingClientRect().top ?? 600;
@@ -1354,16 +1373,6 @@ def build_html():
           return [...document.querySelectorAll('.days, .dcol > *')]
             .every(el => el.getBoundingClientRect().bottom <= limit + 1);
         }};
-        if (ring) ring.classList.add('ring-visible');
-        layoutMetrics();
-        if (ring && !fits()) {{
-          ring.classList.add('ring-compact');
-          layoutMetrics();
-          if (!fits()) {{
-            ring.classList.remove('ring-visible', 'ring-compact');
-            layoutMetrics();
-          }}
-        }}
         const fontSizes = [16, 15, 14, 13, 12, 11];
         for (const size of fontSizes) {{
           det.style.fontSize = size + 'px';
