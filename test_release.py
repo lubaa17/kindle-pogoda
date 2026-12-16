@@ -15,6 +15,29 @@ TZ = ZoneInfo("Europe/Warsaw")
 
 
 class ReleaseTests(unittest.TestCase):
+
+    def test_meteor_expiry(self):
+        import sky_events as sky
+        # Always-visible sky isolates the calendar from local weather.
+        ephem = SimpleNamespace(J2000=0, FixedBody=lambda: SimpleNamespace(
+            alt=1, compute=lambda site: None), Sun=lambda site: SimpleNamespace(alt=-1),
+            Moon=lambda site: SimpleNamespace(alt=-1, phase=0))
+
+        def names(stamp):
+            now = dt.datetime.fromisoformat(stamp).astimezone(dt.timezone.utc)
+            return [e[0] for e in sky.meteor_events(now, lambda t: t, ephem, lambda t: 0)]
+
+        self.assertIn("Geminidy", names("2026-12-14T15:00:00+01:00"))
+        for stamp in ("2026-12-14T15:01:00+01:00", "2026-12-16T18:21:00+01:00"):
+            self.assertNotIn("Geminidy", names(stamp))
+        self.assertIn("Perseidy", names("2026-08-13T05:59:00+02:00"))
+        self.assertNotIn("Perseidy", names("2026-08-13T06:00:00+02:00"))
+        self.assertIn("Orionidy", names("2026-10-21T23:59:00+02:00"))
+        self.assertNotIn("Orionidy", names("2026-10-22T00:00:00+02:00"))
+        self.assertIn("Leonidy", names("2026-11-18T00:44:00+01:00"))
+        self.assertNotIn("Leonidy", names("2026-11-18T00:46:00+01:00"))
+        self.assertNotIn("Geminidy", names("2027-12-15T00:01:00+01:00"))
+
     def test_room_comfort_uses_child_profile_only_during_first_year(self):
         from room_comfort import comfort_flags
 
