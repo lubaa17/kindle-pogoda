@@ -202,6 +202,18 @@ def render_events(events, now=None):
         r"\b(?:pozostało|pozostały|pozostała|poz\.|koniec za)\s+\d+(?:\s*(?:godz\.|min\.?|[hm]))?(?:\s+\d+\s*(?:min\.?|m))?",
         r"<strong>\g<0></strong>", html_lib.escape(detail), flags=re.IGNORECASE,
     )
+    # Give a start countdown its own line, ahead of any observing conditions.
+    prefix, _, tail = detail.rpartition(" · ")
+    countdown = re.fullmatch(r"za (?:(\d+)h ?)?(?:(\d+)m)?", tail)
+    if countdown and any(countdown.groups()):
+        hours, minutes = countdown.groups()
+        if hours:
+            duration = hours + " h" + (" " + minutes + " min" if minutes else "")
+        else:
+            m = int(minutes)
+            unit = "minutę" if m == 1 else "minuty" if 2 <= m % 10 <= 4 and not 12 <= m % 100 <= 14 else "minut"
+            duration = f"{m} {unit}"
+        detail_html = f'<span class="sky-countdown">Za {duration}</span>' + html_lib.escape(prefix)
     if detail.startswith(("Maksimum za ", "Zbliżenie za ")):
         first, separator, rest = detail_html.partition(" · ")
         detail_html = '<span style="display:inline-block;white-space:nowrap">' + first + '</span>' + separator + rest
@@ -210,6 +222,7 @@ def render_events(events, now=None):
         lines = shower_lines(ranked[0][2], now, state)
         detail_html = "<br>".join(("<strong>"+html_lib.escape(line)+"</strong>") if i == 0 else html_lib.escape(line)
                                  for i, line in enumerate(lines))
+    detail_html = re.sub(r"(?<!\d)\d{2}:\d{2}", r"<strong>\g<0></strong>", detail_html)
     out='<div class="astro-primary astro-'+state+'">'+event_icon(kind)+'<div><b>'+title+'</b><span>'+detail_html+'</span></div></div>'
     groups = {}
     for event in ranked[1:]:
@@ -437,6 +450,19 @@ def ui_icon(name):
     return f'<svg class="{cls}" width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
 
 SKY_STYLE = """
+.open-sky .astro-txt{padding-block:3px}
+.feature:not(.lower) .astro-primary div:has(.sky-countdown)>b>strong{display:inline;font-size:inherit}
+.feature:not(.lower) .astro-primary div:has(.sky-countdown)>b>strong::before{content:" "}
+.busy .astro-primary div{line-height:1.04}
+.busy .astro-primary svg{width:20px;height:20px}
+.busy .astro-secondary{row-gap:2px}
+.busy .astro-secondary>div{column-gap:1px;justify-items:center}
+.busy .astro-secondary>div svg{grid-row:1/3}
+.busy .astro-secondary>div .astro-clock{grid-column:2}
+.busy .astro-secondary>div span{letter-spacing:-.025em}
+.busy .astro-secondary>div:nth-child(4n+1){border-left:0}
+.astro-primary .sky-countdown{display:block;white-space:nowrap;overflow-wrap:normal;font-weight:700}
+.feature:not(.lower) .sky-countdown{font-size:1.15em}
 .astro.open-sky .astro-txt>b{line-height:1.04;text-transform:capitalize}
 .open-sky .lit{display:block;font-size:36px;margin-top:1px}
 .astro.feature{position:relative}
@@ -476,13 +502,15 @@ function fitSky(panel) {
     if(!bits || !title.textContent.trim().endsWith(bits[2]))return false
     const words=bits[1].split(/\s+/)
     panel.classList.add('open-sky')
+    const disk=panel.firstElementChild
+    disk.style.width=disk.style.height='100px'
     title.replaceChildren()
     words.forEach((word,i)=>{if(i)title.append(document.createElement('br'));title.append(word)})
     const lit=document.createElement('span')
     lit.className='lit';lit.textContent=bits[2];title.append(lit)
     for(let f=words.length===1?40:30;f>=14;f-=0.5){
       size('phase',f)
-      if(title.offsetHeight<=102 && title.offsetWidth<=box.clientWidth && fits())return true
+      if(title.offsetHeight<=102 && title.scrollWidth<=box.clientWidth && box.scrollWidth<=box.clientWidth && box.scrollHeight<=box.clientHeight+3 && fits())return true
     }
     return false
   }
@@ -492,11 +520,12 @@ function fitSky(panel) {
     }
   }
   const n=strip?.children.length||0
-  if(n>3)return false
+  if(n>8)return false
+  if(n>3)panel.classList.add('busy')
   panel.classList.add('feature')
   panel.classList.toggle('single-extra',n===1)
   panel.classList.toggle('lower',n>=2)
-  panel.style.setProperty('--cols',Math.max(1,n))
+  panel.style.setProperty('--cols',n>4?Math.ceil(n/2):Math.max(1,n))
   const moon=panel.firstElementChild
   for(let step=0;step<=12;step++){
     size('phase',Math.max(11,(n>=2?14:15)-step*.5))
@@ -506,11 +535,23 @@ function fitSky(panel) {
     size('label',Math.max(9,(n===1?15:12)-Math.max(0,step-4)*.5))
     size('time',Math.max(11,15-Math.max(0,step-5)*.6))
     size('symbol',Math.max(13,18-Math.max(0,step-4)))
+    if(primary.classList.contains('astro-peak'))size('headline',Math.max(10,12-step*.3))
+    if(n===0 && primary.querySelector('.sky-countdown'))size('headline',Math.max(11,14-step*.5))
+    if(n>3){
+      size('symbol',Math.max(12,16-step*.45))
+      size('time',Math.max(10,12-step*.25))
+      size('label',Math.max(8,10-step*.2))
+      size('headline',Math.max(10,13-step*.32))
+      size('phase',Math.max(10,12-step*.25))
+      size('detail',Math.max(9,11-step*.25))
+    }
     const lower=n>=2 ? strip.offsetHeight+3 : 0
     panel.style.paddingBottom=(3+lower)+'px'
-    const side=Math.min(106-lower,(n?60:72)-step)
+    const side=Math.min(105-lower,(n>3?58:n?68:(primary.classList.contains("astro-peak")?60:77))-step)
     moon.style.width=moon.style.height=side+'px'
-    if(box.scrollHeight<=106-lower && title.offsetHeight<parseFloat(getComputedStyle(title).fontSize)*1.6 && fits())return true
+    if(n===0 && primary.querySelector('.sky-countdown') && primary.querySelector('div>b').offsetHeight>parseFloat(getComputedStyle(primary.querySelector('div>b')).fontSize)*1.5)continue
+    if(n>3 && [...strip.children].some(el=>el.scrollWidth>el.clientWidth+1))continue
+    if(box.scrollHeight<=105-lower && title.offsetHeight<parseFloat(getComputedStyle(title).fontSize)*1.6 && fits())return true
   }
   return false
 }
@@ -571,10 +612,10 @@ function arrangeReadings() {
  const maxWidth=Math.floor(rect(det).width)
  const available=Math.floor((pollen ? rect(pollen).top-1 : rect(det).bottom)-rect(det).top)
  const spare=Math.floor(rect(document.querySelector('.days')).height)
- const h=Math.max(available,Math.min(136,available+spare-166),Math.min(90,available+spare-136))
+ const h=det.closest(".many-warnings") ? Math.max(available,Math.min(134,available+spare-136)) : Math.max(available,Math.min(136,available+spare-166),Math.min(90,available+spare-136))
  container.style.cssText='position:absolute;visibility:hidden;top:0;left:0;width:'+maxWidth+'px'
  det.append(container)
- const head=Math.min(50,Math.max(31,h-84))
+ const head=Math.min(50,Math.max(31,h-84,h>=95?35:31))
  header.style.height=head+'px'
  header.style.fontSize=head>=44?'15px':'12px'
  header.style.setProperty('--dir-size',head>=44?'17px':'13px')
@@ -648,16 +689,21 @@ def render_warnings(warnings, now):
     if not warnings:
         return "", ""
     notices = []
+    common = warnings[0].area if len(warnings)>=3 and all(a.area==warnings[0].area for a in warnings) else ""
+    caption = "IMGW" + (" · "+html_lib.escape(common) if common else "")
+    same = len(warnings)>=3 and all(a.start<=now and a.end.year!=9999 and a.end.astimezone(now.tzinfo).date()==warnings[0].end.astimezone(now.tzinfo).date() for a in warnings)
+    if same:
+        caption += " · do " + warnings[0].end.astimezone(now.tzinfo).strftime("%d.%m")
     for warning in warnings:
         active = warning.start <= now
         if active and warning.end.year == 9999:
             validity = "do odwołania"
         else:
             moment = (warning.end if active else warning.start).astimezone(now.tzinfo)
-            deadline = moment.strftime("%H:%M" if moment.date() == now.date() else "%d.%m %H:%M")
+            deadline = moment.strftime("%H:%M" if same or moment.date() == now.date() else "%d.%m %H:%M")
             validity = f'{"do" if active else "od"} <strong>{deadline}</strong>'
         name = html_lib.escape(warning.name)
-        if warning.area:
+        if warning.area and not common:
             area = html_lib.escape(warning.area)
             name = f"{area} · {name[:1].lower() + name[1:]}" if len(warnings) == 1 else f"{name} · {area}"
         badge = f'<b class="notice-degree">{warning.degree}</b>' if warning.degree else ""
@@ -665,7 +711,7 @@ def render_warnings(warnings, now):
                        f'{warning_icon(warning.name)}<span class="notice-name">{name}</span>'
                        f'{badge}<span>{validity}</span></span>')
     strip = ('<div class="weather-notices" aria-label="Ostrzeżenia IMGW-PIB">'
-             f'<strong class="imgw-label">{warning_icon("Uwaga")} IMGW</strong>{"".join(notices)}</div>')
+             f'<strong class="imgw-label">{warning_icon("Uwaga")} {caption}</strong>{"".join(notices)}</div>')
     return strip, f'<span class="hero-warning">{warning_icon(warnings[0].name)}</span>'
 
 def wind_pointer(direction, speed):
