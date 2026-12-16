@@ -436,6 +436,90 @@ def ui_icon(name):
     cls = "room-icon" if name in ("salon", "bed", "bear") else ("transport-icon" if name in ("tram", "bus") else "ui-icon")
     return f'<svg class="{cls}" width="{sz}" height="{sz}" viewBox="0 0 24 24" style="vertical-align:-3px">{d.get(name, "")}</svg>'
 
+SKY_STYLE = """
+.astro.open-sky .astro-txt>b{line-height:1.04;text-transform:capitalize}
+.open-sky .lit{display:block;font-size:36px;margin-top:1px}
+.astro.feature{position:relative}
+.feature .astro-txt>b{margin-bottom:2px}
+.feature .astro-primary{padding:2px 3px;gap:2px;text-align:center}
+.feature .astro-primary svg{width:24px;height:24px}
+.feature .astro-primary div{flex:1;line-height:1.1}
+.feature .astro-primary div>b{font-size:var(--headline);line-height:1.07}
+.feature .astro-primary div>b>strong{display:block;font-size:var(--when)}
+.feature .astro-secondary{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:0;margin-top:2px}
+.feature .astro-secondary>div{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;column-gap:3px;font-size:var(--label);line-height:1.04;white-space:nowrap}
+.feature .astro-secondary>div+div{border-left:1px solid #999}
+.feature .astro-secondary svg{width:var(--symbol);height:var(--symbol);stroke-width:2}
+.feature .astro-clock{grid-column:1/-1}
+.feature .astro-clock,.feature .astro-clock strong{font-size:var(--time);line-height:1.05;font-weight:bold}
+.feature.single-extra .astro-secondary>div{grid-template-columns:auto auto auto}
+.feature.single-extra .astro-clock{grid-column:auto}
+.feature.lower .astro-secondary{position:absolute;bottom:3px;left:2px;right:2px;border-top:1px solid #aaa;padding-top:1px}
+.feature.lower .astro-primary div>b>strong{display:inline;font-size:inherit}
+.feature.lower .astro-primary div>b>strong::before{content:" "}
+"""
+
+SKY_LAYOUT = r"""
+// Try the larger layout on a copy. Retain the compact layout for dense messages.
+function fitSky(panel) {
+  const box=panel.querySelector('.astro-txt'), title=box.querySelector(':scope > b')
+  const primary=box.querySelector('.astro-primary'), strip=box.querySelector('.astro-secondary')
+  const size=(name,value)=>panel.style.setProperty('--'+name,value+'px')
+  const fits=()=>box.scrollWidth<=box.clientWidth+1 && box.scrollHeight<=106 &&
+    [...box.querySelectorAll('div, b, span, strong, svg')].every(e=>{
+      const r=e.getBoundingClientRect(), p=panel.getBoundingClientRect()
+      return r.left>=p.left && r.right<=p.right && r.top>=p.top+1 && r.bottom<=p.bottom-1 &&
+        (!e.clientWidth || e.scrollWidth<=e.clientWidth+1)
+    })
+  if(!primary){
+    const bits=title.textContent.trim().match(/^(.+?)\s*[·•]\s*(\d+%)/)
+    if(!bits || !title.textContent.trim().endsWith(bits[2]))return false
+    const words=bits[1].split(/\s+/)
+    panel.classList.add('open-sky')
+    title.replaceChildren()
+    words.forEach((word,i)=>{if(i)title.append(document.createElement('br'));title.append(word)})
+    const lit=document.createElement('span')
+    lit.className='lit';lit.textContent=bits[2];title.append(lit)
+    for(let f=words.length===1?40:30;f>=14;f-=0.5){
+      size('phase',f)
+      if(title.offsetHeight<=102 && title.offsetWidth<=box.clientWidth && fits())return true
+    }
+    return false
+  }
+  for(const node of [...primary.querySelectorAll('div > span, div > span strong')]){
+    for(const text of node.childNodes){
+      if(text.nodeType===3)text.data=text.data.replace(/((?:za |poz\. |Pozostało |\d+h )\d+)m\b/g,'$1 min')
+    }
+  }
+  const n=strip?.children.length||0
+  if(n>3)return false
+  panel.classList.add('feature')
+  panel.classList.toggle('single-extra',n===1)
+  panel.classList.toggle('lower',n>=2)
+  panel.style.setProperty('--cols',Math.max(1,n))
+  const moon=panel.firstElementChild
+  for(let step=0;step<=12;step++){
+    size('phase',Math.max(11,(n>=2?14:15)-step*.5))
+    size('headline',Math.max(10,17-n*.5-step*.6))
+    size('detail',Math.max(9,(n?13:14)-step*.5))
+    size('when',Math.max(13,(n?20:25)-step))
+    size('label',Math.max(9,(n===1?15:12)-Math.max(0,step-4)*.5))
+    size('time',Math.max(11,15-Math.max(0,step-5)*.6))
+    size('symbol',Math.max(13,18-Math.max(0,step-4)))
+    const lower=n>=2 ? strip.offsetHeight+3 : 0
+    panel.style.paddingBottom=(3+lower)+'px'
+    const side=Math.min(106-lower,(n?60:72)-step)
+    moon.style.width=moon.style.height=side+'px'
+    if(box.scrollHeight<=106-lower && title.offsetHeight<parseFloat(getComputedStyle(title).fontSize)*1.6 && fits())return true
+  }
+  return false
+}
+const compact=document.querySelector('.astro')
+const expanded=compact.cloneNode(true)
+compact.replaceWith(expanded)
+if(!fitSky(expanded))expanded.replaceWith(compact)
+"""
+
 READING_STYLE = """
 .forecast-block:has(.month-strip) .hbox{height:130px;padding-block:2px}
 .forecast-block:has(.month-strip) .hbox>svg{flex-basis:51px;height:51px}
@@ -1078,7 +1162,7 @@ def build_html():
       <div>Wilgotność<b>{fmt(hum, "%")}</b></div>
     </header>{"".join(details)}</main></template>"""
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}{READING_STYLE}</style></head><body>
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}{READING_STYLE}{SKY_STYLE}</style></head><body>
     <div class="top">
       <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
@@ -1248,8 +1332,9 @@ def build_html():
         fit();
         fitTemperature();
         fitDailyTemperatures();
+        {SKY_LAYOUT}
         // Measure the actual phase, caption and secondary events together.
-        const skyBox = document.querySelector('.astro-txt');
+        const skyBox = document.querySelector('.astro:not(.open-sky):not(.feature) .astro-txt');
         if (skyBox) {{
           const skyLimit = skyBox.parentElement.clientHeight - 6;
           const multi = !!skyBox.querySelector('.astro-secondary');
