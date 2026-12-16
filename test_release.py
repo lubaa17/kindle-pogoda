@@ -545,3 +545,26 @@ class ReleaseTests(unittest.TestCase):
                                  "Światowy Dzień Królika")
             self.assertEqual(occasions(dt.datetime(2027, 9, 26, tzinfo=TZ), {}, None), "")
             self.assertEqual(occasions(dt.datetime(2028, 9, 23, tzinfo=TZ), {}, None), "")
+
+    def test_calendar_ticks_and_sparse_labels(self):
+        from weather_station import conditions_strip
+        for days in (7, 28, 29, 30, 31):
+            for snow in range(days+1):
+                for rain in range(days-snow+1):
+                    dry = days-snow-rain
+                    bar = conditions_strip("Test", (dry, rain, snow), "Test")
+                    self.assertEqual(bar.count('<i style='), days-1)
+                    self.assertEqual(bar.count('height:6px'), (days-1)//5)
+                    self.assertEqual(bar.count('data-count='), sum(n>0 for n in (dry,rain,snow)))
+        bar = conditions_strip("Test", (26,4,1), "Test")
+        self.assertIn('<span></span>', bar)
+        self.assertIn('<span>4</span>', bar)
+        self.assertIn('<span>Sucho 26</span>', bar)
+
+    def test_wind_pointer(self):
+        from weather_station import wind_pointer
+        for i, label in enumerate("N NE E SE S SW W NW".split()):
+            self.assertIn("</svg>"+label+"</aside>", wind_pointer(45*i, 15))
+        self.assertEqual(wind_pointer(None, 15), "")
+        self.assertEqual(wind_pointer(90, 0), "")
+        self.assertIn("</svg>N</aside>", wind_pointer(359, 15))
