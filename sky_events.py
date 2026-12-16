@@ -239,7 +239,15 @@ def meteor_events(now, observer_at, ephem, clouds):
                  for t in SHOWER_UTC[now.year].get(name, ())]
         if times:
             peak = times[0].astimezone(now.tzinfo).date()
-        if abs((now.date()-peak).days) > 2:
+        # A new dark sky window must never revive an expired peak.
+        # Keep the peak minute for a single rounded timestamp.
+        if times:
+            expiry = times[-1] + (timedelta(minutes=1) if len(times) == 1 else timedelta())
+            if now.astimezone(timezone.utc) >= expiry:
+                continue
+        elif now.date() > peak:
+            continue
+        if (peak - now.date()).days > 2:
             continue
         radiant = ephem.FixedBody()
         radiant._ra, radiant._dec = math.radians(ra), math.radians(dec)
