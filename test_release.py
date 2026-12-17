@@ -418,14 +418,17 @@ class ReleaseTests(unittest.TestCase):
 
     def test_display_plan_all_slots(self):
         import transit
-        self.assertEqual(len(transit.LOCAL_DISPLAY_MINUTES), 37)
+        expected = tuple(range(0, 61, 30)) + tuple(range(330, 1440, 30))
+        self.assertEqual(transit.LOCAL_DISPLAY_MINUTES, expected)
+        self.assertEqual(len(expected), 40)
         for date in (dt.date(2027, 3, 28), dt.date(2027, 10, 31)):
             start = dt.datetime.combine(date, dt.time(), TZ)
             for minute in transit.LOCAL_DISPLAY_MINUTES:
                 slot = start + dt.timedelta(minutes=minute)
                 with patch.dict("os.environ", {"KINDLE_LOCAL_DISPLAY":"1", "KINDLE_SCHEDULE_CRON":"scheduled"}):
                     self.assertEqual(transit.departure_window_start(slot-dt.timedelta(minutes=7)), slot)
-                    self.assertGreater(transit.next_update(slot), slot)
+                    gap = 270 if minute == 60 else 30
+                    self.assertEqual(transit.next_update(slot), slot + dt.timedelta(minutes=gap))
 
     def test_midnight_expiry_and_overnight_n(self):
         import transit
