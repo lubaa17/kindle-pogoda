@@ -620,3 +620,13 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(fetch.call_count,1)
             self.assertIn('shortwave_radiation_instant',fetch.call_args.kwargs['params']['current'])
             self.assertEqual((data['watts'],data['gust'],data['depth'],data['sun0']),(14,34,.04,240))
+
+    def test_temperature_trend(self):
+        from weather_station import temperature_trend
+        for value, text, level in [(1.2, "+1,2°C", 4), (-0.2, "−0,2°C", 13),
+                                    (0, "Bez zmian", 8.5), (-0.01, "Bez zmian", 8.5)]:
+            tag = temperature_trend(value)
+            self.assertIn(f"M6.5 {level}V16.5", tag)
+            self.assertIn(f"<b>{text}</b> w 3 h", tag)
+        for missing in (None, float('nan'), float('inf')):
+            self.assertEqual(temperature_trend(missing), "")
