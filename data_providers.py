@@ -161,8 +161,126 @@ def blank(now):
     base = now.astimezone(UTC).replace(minute=0,second=0,microsecond=0)
     return {'_offset':0,'current':dict.fromkeys(CURRENT),'hourly':{**{k:[None]*12 for k in HOURLY},'time':[(base+datetime.timedelta(hours=i)).astimezone(TZ).isoformat() for i in range(12)]},'daily':{k:[None]*8 for k in DAILY},'source':'—','temperature_source':'—','pressure_previous':None}
 
+def solar_panel(now):
+    """Local solar geometry. Use apparent sunrise and geometric twilight."""
+    if ephem is None:
+        return {}
+    obs = ephem.Observer()
+    obs.lat, obs.lon = str(LAT), str(LON)
+    def crossing(day, rising, angle=None):
+        obs.date = datetime.datetime.combine(day, datetime.time(), TZ).astimezone(UTC).replace(tzinfo=None)
+        obs.pressure = 1010 if angle is None else 0
+        obs.horizon = str(angle or 0)
+        fn = obs.next_rising if rising else obs.next_setting
+        return fn(ephem.Sun(), use_center=angle is not None).datetime().replace(tzinfo=UTC).astimezone(TZ)
+    day = now.date()
+    yesterday = day - datetime.timedelta(days=1)
+    rise, setting = crossing(day, True), crossing(day, False)
+    prev = crossing(yesterday, False) - crossing(yesterday, True)
+    delta = round((setting - rise - prev).total_seconds())
+    panel = dict(daylight=rise <= now < setting, tomorrow=now >= setting,
+                 change=delta, rise=rise, setting=setting,
+                 dawn=crossing(day, True, -6), dusk=crossing(day, False, -6),
+                 golden=crossing(day, False, 6), blue=crossing(day, False, -4))
+    return panel
+
+
+def adaptive_forecast(now, c, h, times, idx):
+    def value(key, i):
+        return number(nth(h.get(key) or (), i)) if 0 <= i < len(times) else None
+    data = {}
+    for key, name, maximum in [('wind_gusts_10m','gust',400),
+                               ('shortwave_radiation_instant','watts',1600),
+                               ('snow_depth','depth',20)]:
+        v = number(c.get(key))
+        if v is not None and 0 <= v <= maximum:
+            data[name] = v
+    # Compare like with like, never a balcony reading with an older grid cell.
+    a,b = value('temperature_2m', idx), value('temperature_2m', idx-3)
+    if a is not None and b is not None and times[idx]-times[idx-3] == datetime.timedelta(hours=3):
+        data['trend'] = a-b
+    for d in (0,1):
+        day = now.date()+datetime.timedelta(days=d)
+        start = datetime.datetime.combine(day, datetime.time(), TZ)
+        stop = start + datetime.timedelta(days=1)
+        hours = int((stop.timestamp()-start.timestamp())/3600)
+        ids = [i for i,t in enumerate(times) if start < t <= stop]
+        seconds = [value('sunshine_duration',i) for i in ids]
+        if len(set(times[i] for i in ids)) == hours and all(v is not None and 0 <= v <= 3600 for v in seconds):
+            data['sun'+str(d)] = round(sum(seconds)/60)
+    snow = [value('snowfall',idx+i) for i in range(1,6)]
+    if all(v is not None and v >= 0 for v in snow):
+        data['snow'] = sum(snow)
+    # Haurwitz clear-sky GHI approximation at the model timestamp.
+    if ephem and 'watts' in data:
+        obs = ephem.Observer()
+        obs.lat,obs.lon,obs.pressure = str(LAT),str(LON),0
+        obs.date = stamp(c['time']).astimezone(UTC).replace(tzinfo=None)
+        cosine = math.sin(float(ephem.Sun(obs).alt))
+        if cosine >= 0.12:
+            reference = 1098*cosine*math.exp(-0.059/cosine)
+            data['ratio'] = round(100*data['watts']/reference)
+    return data
+
+
+def adaptive_notice(now, solar, data, hourly, temperature, dew, wind, code, visibility):
+    """One optional line, in priority order. Do not infer safety from absent data."""
+    if code in (95,96,97,99):
+        return ('Burza', 'Możliwy grad' if code in (96,99) else 'Możliwe silne porywy')
+    if data.get('snow',0) >= .1:
+        return ('Świeży śnieg w 5 h', f"{data['snow']:.1f} cm".replace('.',','))
+    if (None not in (temperature,dew,wind) and -15 <= temperature <= 2 and
+            0 <= temperature-dew <= 2 and wind <= 12 and code in (0,1,2,45,48)
+            and (solar.get('daylight') is False or now.hour < 9)):
+        return ('Możliwy szron na szybach', 'Mgła' if code in (45,48) else '')
+    if visibility is not None and visibility < 1000 and code in (45,48):
+        for i in range(1,6):
+            v = nth(hourly.get('visibility',()),i)
+            t = nth(hourly.get('time',()),i)
+            if v is None or not t: break
+            if v >= 1000:
+                return ('Poprawa widoczności', stamp(t).astimezone(TZ).strftime('ok. %H:%M'))
+    for i,kind in enumerate(hourly.get('weather_code',())[1:6],1):
+        if kind in (95,96,97,99) and nth(hourly.get('time',()),i):
+            return ('Możliwa burza', stamp(hourly['time'][i]).astimezone(TZ).strftime('ok. %H:%M'))
+    if solar:
+        if now < solar['rise']:
+            return ('Świt' if now < solar['dawn'] else 'Wschód',
+                    (solar['dawn'] if now < solar['dawn'] else solar['rise']).strftime('%H:%M'))
+        if solar['golden']-datetime.timedelta(minutes=30) <= now < solar['setting']:
+            return ('Złota godzina', f"{solar['golden']:%H:%M}–{solar['setting']:%H:%M}")
+        if solar['setting'] <= now < solar['dusk']:
+            return ('Niebieska godzina', f"{solar['blue']:%H:%M}–{solar['dusk']:%H:%M}")
+        if solar['daylight'] and 'ratio' in data:
+            ratio = data['ratio']
+            return ('Względem pogodnego nieba (szac.)', f"{ratio}%" + (' · ponuro' if ratio < 20 else ''))
+    return None
+
+
+def rain_label(now, amounts, hourly, code):
+    if not amounts or any(v is None or v < 0 for v in amounts):
+        return 'Opady 5 h'
+    active = code in RAIN_CODES or code in SNOW_CODES or code in (95,96,97,99)
+    for i,amount in enumerate(amounts):
+        if (amount >= .1) != active:
+            t = nth(hourly.get('time',()),i)
+            if not t or stamp(t) <= now:
+                return 'Opady 5 h' if active else 'Opady w tej godzinie'
+            kind = nth(hourly.get('weather_code',()),i)
+            name = 'Śnieg' if kind in SNOW_CODES else 'Deszcz' if kind in RAIN_CODES else 'Opady'
+            return ('Koniec opadów ok. ' if active else name+' od ok. ') + stamp(t).astimezone(TZ).strftime('%H:%M')
+    return 'Opady 5 h'
+
+
 def open_meteo(now):
-    j=get_json('https://api.open-meteo.com/v1/forecast',params={'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover','visibility')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day','relative_humidity_2m')),'wind_speed_unit':'kmh'})
+    params = {'latitude':LAT,'longitude':LON,'timezone':'UTC','past_days':1,'forecast_days':9,'current':','.join((*CURRENT,'rain','showers','snowfall','is_day','cloud_cover','visibility')),'hourly':','.join((*HOURLY,'rain','showers','snowfall','is_day','relative_humidity_2m')),'wind_speed_unit':'kmh'}
+    extended = dict(params, current=params['current']+',shortwave_radiation_instant,wind_gusts_10m,snow_depth',
+                    hourly=params['hourly']+',sunshine_duration')
+    try:
+        j = get_json('https://api.open-meteo.com/v1/forecast', params=extended)
+    except requests.HTTPError as error:
+        if error.response is None or error.response.status_code != 400: raise
+        j = get_json('https://api.open-meteo.com/v1/forecast', params=params)
     out=blank(now); c=j['current']; h=j['hourly']; times=[stamp(t) for t in h['time']]
     if abs((now-stamp(c['time'])).total_seconds())>3600: raise ValueError('Stare dane bieżące')
     out['current']={k:number(c.get(k)) for k in CURRENT}
@@ -195,6 +313,10 @@ def open_meteo(now):
         if dominant in (95, 97):
             i = next(i for i in ids if number(h['weather_code'][i]) == dominant)
             out['daily']['context'][d] = context(i)
+    try:
+        out['adaptive'] = adaptive_forecast(now,c,h,times,idx)
+    except (ValueError,TypeError,KeyError,IndexError) as error:
+        print('Dane dodatkowe:', error)
     out['source']=out['temperature_source']='OM'
     return out
 
