@@ -1325,26 +1325,25 @@ def build_html():
         const box = icon.viewBox.baseVal;
         if (!box.height || !box.width) return;
         const ratio = box.width / box.height;
-        const snowAlert = warning && [71,73,75,77,85,86].includes(code);
-        const right = row.right - (snowAlert ? 3 : 10);
-        // Leave the precipitation and hail below the cloud unobstructed.
-        const inset = code === 0 ? 18 : code <= 2 ? 10 : code === 3 ? 19 : 32;
-        const edge = right - (snowAlert ? 41 : warning ? inset : 0);
+        // A shared right gutter keeps both badges clear of the hourly chart.
+        // Overlap the outer contour rather than reserving a full badge column.
+        const right = row.right - 3;
+        const precipitation = code >= 50;
+        const inset = warning ? (precipitation ? 17 : code===3 ? 9 : 13) : 10;
+        const edge = right - Math.max(inset,battery ? 21 : 0);
         const left = ink('.temp-big').right + 9;
         const trend = document.querySelector('.trend');
         if (trend && (trend.getBoundingClientRect().right > row.right-6 ||
             trend.getBoundingClientRect().top > document.querySelector('.desc-big').getBoundingClientRect().top+12))
           trend.remove();
         const label = ink('.desc-big');
-        const reserve = battery && !snowAlert ? 17 : 0;
-        const limit = snowAlert ? 139 : !warning ? 138 : row.height <= 90 ? 100 : 121;
-        let size = Math.min(limit, (edge-left)/ratio, row.height+(snowAlert ? 21 : 16)-reserve);
-        // Extend beside the caption only when its text and Tuya symbol fit.
-        if (edge-size*ratio < label.right+7) {{
-          size = Math.min(size, Math.max((edge-label.right-7)/ratio, row.height-5-reserve));
-        }}
+        const height = row.height;
+        const below = Math.min(20,Math.max(0,label.bottom-row.bottom-2));
+        // Use the area beside short captions. A longer caption needs the full line.
+        const size = Math.min(140,(edge-left)/ratio,height+below,
+          Math.max((edge-label.right-6)/ratio,height-2));
         if (size <= 0) return;
-        const top = row.top + reserve + Math.max(1,(row.height-size-reserve)/2);
+        const top = row.top + Math.max(0,(height-size)/2);
         Object.assign(host.style,{{position:'relative',overflow:'visible'}});
         const origin = host.getBoundingClientRect();
         const place = (el,x,y,width,height) => Object.assign(el.style,{{
@@ -1353,10 +1352,12 @@ def build_html():
         }});
         place(icon,edge-size*ratio,top,size*ratio,size);
         if (warning) {{
-          const y = Math.max(row.top+reserve+1,top+size-42-(code>48 ? 12 : 0));
-          // Move the badge slightly outwards, keeping clear of the caption and forecast.
-          const bottom = label.right + 4 > right-38 ? label.top-3 : label.bottom-2;
-          place(warning,right-38,Math.min(y+4,bottom-42),42,42);
+          const x = right-38;
+          const bottom = label.right+4 > x ? label.top-1 : label.bottom-1;
+          // Place the triangle at the cloud edge, above snowflakes and hail.
+          const center = top + size*(code >= 95 ? .40 : precipitation ? .51 : .78);
+          const y = Math.min(bottom-42,Math.max(row.top+(battery ? 17 : 0),center-21));
+          place(warning,x,y,42,42);
           Object.assign(warning.style,{{background:'transparent',
             filter:'drop-shadow(1px 0 white) drop-shadow(-1px 0 white) drop-shadow(0 1px white) drop-shadow(0 -1px white)'}});
         }}
