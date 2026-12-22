@@ -692,6 +692,29 @@ def fmt(v, unit="", digits=0):
     if value == 0: value = 0
     return f"{value:.{digits}f}".replace(".", ",") + unit
 
+def temperature_trend(change):
+    """Three-hour model delta, rounded once for both the symbol and text."""
+    if change is None or not math.isfinite(change):
+        return ""
+    delta = round(change, 1)
+    if delta > 0:
+        level, symbol, sign, label = 4, "M19 18V4M14.5 9L19 4L23.5 9", "+", "Wzrost"
+    elif delta < 0:
+        level, symbol, sign, label = 13, "M19 4V18M14.5 13L19 18L23.5 13", "−", "Spadek"
+    else:
+        level, symbol, sign, label = 8.5, "M15 11H23", "", "Bez zmian"
+    reading = sign + fmt(abs(delta), "°C", 1) if delta else label
+    return (f'<span class="trend" title="{label} temperatury według modelu w ciągu 3 godzin">'
+            '<svg width="25" height="22" viewBox="0 0 25 22" aria-hidden="true">'
+            '<path d="M3.3 13.2V4a3.2 3.2 0 0 1 6.4 0v9.2a4.6 4.6 0 1 1-6.4 0Z" '
+            'fill="white" stroke="#111" stroke-width="1.6"/>'
+            '<circle cx="6.5" cy="16.5" r="2.6" fill="#111"/>'
+            f'<path d="M6.5 {level}V16.5" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>'
+            f'<path d="{symbol}" stroke="#111" stroke-width="2.2" fill="none" '
+            'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            f'<b>{reading}</b> w 3 h</span>')
+
+
 def render_warnings(warnings, now):
     if not warnings:
         return "", ""
@@ -1202,11 +1225,7 @@ def build_html():
     except (ValueError, ArithmeticError):
         solar = {}
     day = solar.get("daylight")
-    trend = ""
-    if "trend" in extra:
-        delta = round(extra["trend"],1)
-        arrow = "↑" if delta > 0 else "↓" if delta < 0 else "→"
-        trend = f'<span class="trend">3 h {arrow} {fmt(abs(delta),"°C",1)}</span>'
+    trend = temperature_trend(extra.get("trend"))
     gust = ""
     if "gust" in extra:
         gust = f'<span>Porywy<b>{fmt(extra["gust"]," km/h")}</b></span>'
@@ -1263,7 +1282,9 @@ def build_html():
 .sun-bar .sitem{{gap:4px;white-space:nowrap}}
 .sun-bar small{{font-size:11px;font-weight:bold}}
 .sun-bar .sitem svg{{width:22px;height:22px}}
-.trend{{font-size:14px;font-weight:normal;border-left:1px solid #888;margin-left:10px;padding-left:9px;white-space:nowrap}}
+.trend{{display:inline-block;font-size:14px;font-weight:normal;border-left:1px solid #888;margin-left:8px;padding-left:6px;white-space:nowrap;line-height:20px;vertical-align:middle}}
+.trend svg{{vertical-align:middle;margin-right:4px}}
+.trend b{{font-size:15px}}
 #readings header:has(.wind-readout span+span),#readings header:has(.wind-readout aside+span){{grid-template-columns:25% 50% 25%}}
 .wind-readout{{gap:6px}}
 </style></head><body>
@@ -1333,9 +1354,13 @@ def build_html():
         const edge = right - Math.max(inset,battery ? 21 : 0);
         const left = ink('.temp-big').right + 9;
         const trend = document.querySelector('.trend');
-        if (trend && (trend.getBoundingClientRect().right > row.right-6 ||
-            trend.getBoundingClientRect().top > document.querySelector('.desc-big').getBoundingClientRect().top+12))
-          trend.remove();
+        if (trend) {{
+          const caption = document.querySelector('.desc-big');
+          const overflow = () => trend.getBoundingClientRect().right > row.right-6 ||
+            trend.getBoundingClientRect().top > caption.getBoundingClientRect().top+12;
+          for(let f=19;overflow() && f>=15;f--) caption.style.fontSize=f+'px';
+          if(overflow()) trend.remove();
+        }}
         const label = ink('.desc-big');
         const height = row.height;
         const below = Math.min(20,Math.max(0,label.bottom-row.bottom-2));
