@@ -615,16 +615,23 @@ function arrangeReadings() {
  const h=det.closest(".many-warnings") ? Math.max(available,Math.min(134,available+spare-136)) : Math.max(available,Math.min(136,available+spare-166),Math.min(90,available+spare-136))
  container.style.cssText='position:absolute;visibility:hidden;top:0;left:0;width:'+maxWidth+'px'
  det.append(container)
- const head=Math.min(50,Math.max(31,h-84,h>=95?35:31))
+ const head=Math.min(45,Math.max(31,h-92,h>=95?35:31))
  header.style.height=head+'px'
  header.style.fontSize=head>=44?'15px':'12px'
  header.style.setProperty('--dir-size',head>=44?'17px':'13px')
  header.style.setProperty('--arrow-height',(head-(head>=44?19:15))+'px')
  for(const b of header.querySelectorAll('b')){
    const cell=b.closest('div')
-   for(let size=head>=44?25:20;size>=14;size--){
+   for(let size=cell.classList.contains("wind-readout")?20:(head>=44?23:19);size>=14;size--){
      b.style.fontSize=size+'px'
      if(cell.scrollWidth<=cell.clientWidth && rect(cell).height<=head)break
+   }
+ }
+ const windBox=header.querySelector('.wind-readout')
+ if(windBox && windBox.querySelectorAll('b').length>1){
+   for(let f=head>=42?19:17;f>=12;f--){
+     windBox.querySelectorAll('b').forEach(b=>b.style.fontSize=f+'px')
+     if(windBox.scrollWidth<=windBox.clientWidth+1)break
    }
  }
  parts.forEach(e=>e.style.width='max-content')
@@ -637,7 +644,7 @@ function arrangeReadings() {
    const rows=[]
    let row=[],used=0
    for(let j=0;j<parts.length;j++){
-     if(row.length && (used+widths[j]+11>maxWidth-5 || (row.length===2 && f>=13))){
+     if(row.length && (used+widths[j]+11>maxWidth-5 || row.length===3 || (parts[j].textContent.startsWith("UV") && parts[j+1]?.textContent.startsWith("Promieniowanie") && row.length>1))){
        rows.push(row);row=[];used=0
      }
      used+=widths[j]+(row.length?11:0)
@@ -1188,27 +1195,78 @@ def build_html():
         rain.append("maks. " + fmt(p_prob, "%"))
     if sum_label:
         rain.append(fmt(p_sum, " mm", 1).replace(",0 mm", " mm"))
+    from data_providers import solar_panel, adaptive_notice, rain_label
+    extra = w.get("adaptive", {})
+    try:
+        solar = solar_panel(now)
+    except (ValueError, ArithmeticError):
+        solar = {}
+    day = solar.get("daylight")
+    trend = ""
+    if "trend" in extra:
+        delta = round(extra["trend"],1)
+        arrow = "↑" if delta > 0 else "↓" if delta < 0 else "→"
+        trend = f'<span class="trend">3 h {arrow} {fmt(abs(delta),"°C",1)}</span>'
+    gust = ""
+    if "gust" in extra:
+        gust = f'<span>Porywy<b>{fmt(extra["gust"]," km/h")}</b></span>'
+    sunshine = ""
+    duration_label = "Dzień trwa"
+    if solar:
+        diff = solar["change"]
+        sign = "+" if diff > 0 else "−" if diff < 0 else ""
+        mins, secs = divmod(abs(diff),60)
+        change = f"{mins}m {secs}s" if mins else f"{secs} s"
+        duration_label = f"Dzień <small>{sign}{change}</small>"
+        dur_txt = f"{dur.seconds//3600} h {(dur.seconds%3600)//60:02d} min" if dur_txt != "—" else "—"
+        tomorrow = solar["tomorrow"]
+        minutes = extra.get("sun1" if tomorrow else "sun0")
+        if minutes is not None:
+            value = f"{minutes//60} h {minutes%60:02d} min" if minutes>=60 else f"{minutes} min"
+            title = "Słońce jutro" if tomorrow else "Słońce dziś"
+            sunshine = f'<div class="sitem">{ui_icon("uv")}<div>{title}<b>{value}</b></div></div>'
     details = []
     if rain:
-        details.append(measurement(ui_icon("clock"), "Opady 5 h", " · ".join(rain)))
-    details.append(measurement(ui_icon("leaf"), "PM2,5", air_text))
+        label = rain_label(now, amounts, hourly, wmo)
+        details.append(measurement(ui_icon("clock"),label," · ".join(rain)+(" / 5 h" if label!="Opady 5 h" else "")))
+    elif p_sum == 0 and p_prob == 0 and no_current_precipitation:
+        details.append(measurement(ui_icon("clock"), "Opady 5 h", "Bez opadów"))
+    if pm25 is not None:
+        details.append(measurement(ui_icon("leaf"), "PM2,5", air_text))
     if dew is not None:
         details.append(measurement(ui_icon("dew"), "Punkt rosy", fmt(dew, "°C", 1)))
     if cloud_cover is not None:
-        details.append(measurement(ui_icon("cloud"), "Zachmurzenie", fmt(cloud_cover, "%")))
-    details.append(measurement(ui_icon("gauge"), "Ciśnienie", fmt(press, " hPa") + (" " + p_arr if p_arr != "—" else "")))
+        details.append(measurement(ui_icon("cloud"), "Chmury", fmt(cloud_cover, "%")))
+    if press is not None:
+        details.append(measurement(ui_icon("gauge"), "Ciśnienie", fmt(press, " hPa") + (" " + p_arr if p_arr != "—" else "")))
     if visibility is not None:
         details.append(measurement(ui_icon("eye"), "Widoczność", visibility_label))
-    if uv is not None and round(uv, 1) > 0:
+    if day is not False and uv is not None and uv>=0:
         details.append(measurement(ui_icon("uv"), "UV", fmt(uv, digits=1)))
-    details.append(measurement(bio_ico, "Biomet", bio_txt, "(szac.)" if bio_ico else ""))
+    if day is not False and "watts" in extra:
+        details.append(measurement("", "Promieniowanie", fmt(extra["watts"], " W/m²")))
+    if bio_ico:
+        details.append(measurement(bio_ico, "Biomet", bio_txt, "(szac.)"))
+    if extra.get("depth",0)>=.005:
+        details.append(measurement("", "Pokrywa śnieżna", fmt(100*extra["depth"]," cm")))
+    notice = adaptive_notice(now,solar,extra,hourly,t_now,dew,wind,wmo,visibility)
+    if notice:
+        details.append(measurement("",*notice))
     readings = f"""<template id="variant-f"><main id="readings"><header>
       <div>Odczuwalna<b>{fmt(feels, "°C")}</b></div>
-      <div class="wind-readout"><span>Wiatr<b>{fmt(wind, " km/h")}</b></span>{wind_pointer(wind_angle, wind)}</div>
+      <div class="wind-readout"><span>Wiatr<b>{fmt(wind, " km/h")}</b></span>{wind_pointer(wind_angle, wind)}{gust}</div>
       <div>Wilgotność<b>{fmt(hum, "%")}</b></div>
     </header>{"".join(details)}</main></template>"""
 
-    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}{READING_STYLE}{SKY_STYLE}</style></head><body>
+    html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><style>{INLINE_STYLE}{READING_STYLE}{SKY_STYLE}
+.sun-bar:has(.sitem:nth-child(4)){{grid-template-columns:21% 21% 30% 28%}}
+.sun-bar .sitem{{gap:4px;white-space:nowrap}}
+.sun-bar small{{font-size:11px;font-weight:bold}}
+.sun-bar .sitem svg{{width:22px;height:22px}}
+.trend{{font-size:14px;font-weight:normal;border-left:1px solid #888;margin-left:10px;padding-left:9px;white-space:nowrap}}
+#readings header:has(.wind-readout span+span),#readings header:has(.wind-readout aside+span){{grid-template-columns:25% 50% 25%}}
+.wind-readout{{gap:6px}}
+</style></head><body>
     <div class="top">
       <div class="top-l"><b class="top-city">{CITY_NAME}</b>{top_txt}</div>
       <div class="bat-wrap"><div class="bat-body"><div class="bat-fill" style="width:{bat_pct or 0}%"></div><span class="bat-txt">{fmt(bat_pct,"%")}</span></div><div class="bat-tip"></div></div>
@@ -1216,7 +1274,7 @@ def build_html():
     <div class="main">
       {readings}<div class="left-col">
         <div class="curr-row"><div class="temp-big">{fmt(t_now,"°C")}</div><div class="hero-icon {'hero-storm' if wmo in STORMS else ''}">{weather_svg(wmo, t_now, 192, detail)}{battery_icons["outdoor"]}{hero_warning}</div></div>
-        <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}</div>
+        <div class="desc-big">{desc_pl}{snapshot_label.get("outdoor", "")}{" · dane archiwalne" if "cache" in str(w.get("source", "")).lower() else ""}{trend}</div>
         {warning_strip}
         <div class="det{' weather-extra' if weather_details else ''}">
           {precipitation_row}
@@ -1229,7 +1287,7 @@ def build_html():
         <div class="sun-bar">
           <div class="sitem">{ui_icon('sun_rise')}<div>Wschód<b>{sr}</b></div></div>
           <div class="sitem">{ui_icon('sun_set')}<div>Zachód<b>{ss}</b></div></div>
-          <div class="sitem">{ui_icon('clock')}<div>Dzień trwa:<b>{dur_txt}</b></div></div>
+          <div class="sitem">{ui_icon('clock')}<div>{duration_label}<b>{dur_txt}</b></div></div>{sunshine}
         </div>
         <div class="days">{days_html}</div>
       </div>
@@ -1267,15 +1325,20 @@ def build_html():
         const box = icon.viewBox.baseVal;
         if (!box.height || !box.width) return;
         const ratio = box.width / box.height;
-        const right = row.right - 10;
+        const snowAlert = warning && [71,73,75,77,85,86].includes(code);
+        const right = row.right - (snowAlert ? 3 : 10);
         // Leave the precipitation and hail below the cloud unobstructed.
         const inset = code === 0 ? 18 : code <= 2 ? 10 : code === 3 ? 19 : 32;
-        const edge = right - (warning ? inset : 0);
+        const edge = right - (snowAlert ? 41 : warning ? inset : 0);
         const left = ink('.temp-big').right + 9;
+        const trend = document.querySelector('.trend');
+        if (trend && (trend.getBoundingClientRect().right > row.right-6 ||
+            trend.getBoundingClientRect().top > document.querySelector('.desc-big').getBoundingClientRect().top+12))
+          trend.remove();
         const label = ink('.desc-big');
-        const reserve = battery ? 17 : 0;
-        const limit = !warning ? 138 : row.height <= 90 ? 100 : 121;
-        let size = Math.min(limit, (edge-left)/ratio, row.height+16-reserve);
+        const reserve = battery && !snowAlert ? 17 : 0;
+        const limit = snowAlert ? 139 : !warning ? 138 : row.height <= 90 ? 100 : 121;
+        let size = Math.min(limit, (edge-left)/ratio, row.height+(snowAlert ? 21 : 16)-reserve);
         // Extend beside the caption only when its text and Tuya symbol fit.
         if (edge-size*ratio < label.right+7) {{
           size = Math.min(size, Math.max((edge-label.right-7)/ratio, row.height-5-reserve));
@@ -1300,6 +1363,10 @@ def build_html():
         if (battery) place(battery,right-23,row.top+1,23,14);
       }};
       const hero = document.querySelector('.hero-icon svg');
+      if (hero && [75,86].includes({int(wmo) if wmo is not None else -1})) {{
+        const cloud = hero.querySelector(':scope > path');
+        if (cloud) cloud.setAttribute('transform','translate(32 40) scale(1.23 1.06) translate(-32 -40)');
+      }}
       if (hero) {{ const b = hero.getBBox(); if (b.width > 12 && b.height > 12) {{ const pad = 2.5; hero.setAttribute('viewBox', `${{b.x-pad}} ${{b.y-pad}} ${{b.width+2*pad}} ${{b.height+2*pad}}`); }} }}
       const bar = document.querySelector('.top-l');
       const city = bar.querySelector('.top-city');
@@ -1513,6 +1580,12 @@ def build_html():
           layoutMetrics();
         }}
         {READING_LAYOUT}
+        for(const label of document.querySelectorAll('.ddesc')) {{
+          const width=label.closest('.dcol').clientWidth-4;
+          const range=document.createRange();range.selectNodeContents(label);
+          const ink=range.getBoundingClientRect().width;
+          if(ink>width && width>0)label.style.transform='scaleX('+(width/ink)+')';
+        }}
         fitHero(hero, {int(wmo) if wmo is not None else -1});
         const mzk = document.querySelector('.mzk');
         if (!mzk) return;
