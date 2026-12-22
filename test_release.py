@@ -571,3 +571,52 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(wind_pointer(None, 15), "")
         self.assertEqual(wind_pointer(90, 0), "")
         self.assertIn("</svg>N</aside>", wind_pointer(359, 15))
+
+    def test_solar_day_and_twilight(self):
+        import data_providers as dp
+        if not dp.ephem:
+            self.skipTest("ephem")
+        now=dt.datetime(2026,12,22,12,tzinfo=TZ)
+        s=dp.solar_panel(now)
+        self.assertTrue(s['daylight'])
+        self.assertLess(s['dawn'],s['rise'])
+        self.assertLess(s['golden'],s['setting'])
+        self.assertLess(s['setting'],s['blue'])
+        self.assertLess(s['blue'],s['dusk'])
+        self.assertTrue(dp.solar_panel(now.replace(hour=21))['tomorrow'])
+
+    def test_optional_values_and_dst(self):
+        import data_providers as dp
+        for month,day,total in [(3,29,23),(10,25,25),(12,22,24)]:
+            now=dt.datetime(2026,month,day,12,tzinfo=TZ)
+            times=[now.astimezone(dp.UTC)+dt.timedelta(hours=i) for i in range(-24,48)]
+            h={'sunshine_duration':[60]*72,'temperature_2m':list(range(72))}
+            c={'time':now.isoformat(),'shortwave_radiation_instant':0,'snow_depth':-1,'wind_gusts_10m':None}
+            data=dp.adaptive_forecast(now,c,h,times,24)
+            self.assertEqual((data['sun0'],data['sun1'],data['trend'],data['watts']),(total,24,3,0))
+            self.assertNotIn('gust',data)
+            self.assertNotIn('depth',data)
+            h['sunshine_duration'][24]=None
+            self.assertNotIn('sun0',dp.adaptive_forecast(now,{},h,times,24))
+            h['sunshine_duration']=[0]*72
+            self.assertEqual(dp.adaptive_forecast(now,{},h,times,24)['sun0'],0)
+
+    def test_hourly_intervals(self):
+        import data_providers as dp
+        now=dt.datetime(2026,12,22,12,30,tzinfo=TZ)
+        h={'time':[(now.replace(minute=0)+dt.timedelta(hours=i)).isoformat() for i in range(6)],'weather_code':[3,61,61,3,3,3]}
+        self.assertIn('13:00',dp.rain_label(now,[0,1,1,0,0],h,3))
+        self.assertIn('15:00',dp.rain_label(now,[1,1,1,0,0],h,61))
+        self.assertEqual(dp.rain_label(now,[None,0,1,0,0],h,61),'Opady 5 h')
+
+    def test_open_meteo_optional_fields(self):
+        import data_providers as dp
+        now=dt.datetime(2026,12,22,12,tzinfo=TZ)
+        hours=[(now.astimezone(dp.UTC)+dt.timedelta(hours=i)).isoformat() for i in range(-24,216)]
+        h={'time':hours,'weather_code':[3]*240,'sunshine_duration':[600]*240}
+        c={'time':now.isoformat(),'shortwave_radiation_instant':14,'wind_gusts_10m':34,'snow_depth':0.04}
+        with patch.object(dp,'get_json',return_value={'current':c,'hourly':h}) as fetch:
+            data=dp.open_meteo(now)['adaptive']
+            self.assertEqual(fetch.call_count,1)
+            self.assertIn('shortwave_radiation_instant',fetch.call_args.kwargs['params']['current'])
+            self.assertEqual((data['watts'],data['gust'],data['depth'],data['sun0']),(14,34,.04,240))
