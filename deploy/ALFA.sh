@@ -115,9 +115,7 @@ MINUTE=${2#0}
 SECOND=${3#0}
 case "${HOUR:-0}" in
     1|2|3|4) WAIT_MINUTES=$((330 - 60 * HOUR - MINUTE));;
-    5) if [ "$MINUTE" -lt 30 ]; then WAIT_MINUTES=$((30 - MINUTE)); else WAIT_MINUTES=$((60 - MINUTE)); fi;;
-    10|11|12|13|14|15|16|17) WAIT_MINUTES=$((30 - MINUTE % 30));;
-    *) WAIT_MINUTES=$((60 - MINUTE));;
+    *) WAIT_MINUTES=$((30 - MINUTE % 30));;
 esac
 DUE=$((NOW + 60 * WAIT_MINUTES - SECOND))
 # The overnight wait can cross the CET/CEST change.
