@@ -5,6 +5,7 @@ import io
 import math
 import base64
 import subprocess
+import shutil
 import datetime
 from zoneinfo import ZoneInfo
 from PIL import Image, ImageDraw
@@ -438,13 +439,51 @@ def build_html():
     with open("dashboard.html", "w", encoding="utf-8") as f:
         f.write(html)
 
-if __name__ == "__main__":
+def render_image():
+    """Render one bounded 800x600 image; never publish a partial PNG."""
     build_html()
-    cmd = ["chromium-browser", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
+    browser = shutil.which("chromium-browser") or shutil.which("chromium") or shutil.which("google-chrome")
+    if not browser:
+        raise RuntimeError("Nie znaleziono przeglądarki Chromium/Chrome")
+    raw = os.path.abspath("raw.png")
+    target = os.path.abspath("weather.png")
+    dashboard = os.path.abspath("dashboard.html")
     try:
-        subprocess.run(cmd, check=True, timeout=60)
-    except Exception:
-        cmd = [__import__("shutil").which("chromium") or __import__("shutil").which("google-chrome") or "chromium", "--headless", "--no-sandbox", "--disable-gpu", "--window-size=800,600", "--screenshot=raw.png", f"file://{os.path.abspath('dashboard.html')}"]
-        subprocess.run(cmd, check=True, timeout=60)
-    Image.open("raw.png").convert("L").point([round(i/17)*17 for i in range(256)]).save("weather.png")
-    print("Gotowe!")
+        os.unlink(raw)
+    except FileNotFoundError:
+        pass
+    cmd = [
+        browser, "--headless", "--no-sandbox", "--disable-gpu",
+        "--disable-dev-shm-usage", "--disable-extensions",
+        "--disable-background-networking", "--disable-default-apps",
+        "--no-first-run", "--no-default-browser-check",
+        "--renderer-process-limit=1", "--js-flags=--max-old-space-size=128",
+        "--window-size=800,600", f"--screenshot={raw}", f"file://{dashboard}",
+    ]
+    temp = target + ".tmp.png"
+    try:
+        subprocess.run(cmd, check=True, timeout=45, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if not os.path.isfile(raw) or os.path.getsize(raw) > 8 * 1024 * 1024:
+            raise RuntimeError("Chromium nie utworzył poprawnego obrazu lub PNG przekracza 8 MiB")
+        with Image.open(raw) as source:
+            source.load()
+            if source.size != (800, 600):
+                raise RuntimeError(f"Nieprawidłowy rozmiar renderu: {source.size}")
+            gray = source.convert("L")
+            quantized = gray.point([round(i / 17) * 17 for i in range(256)])
+            quantized.save(temp, format="PNG", optimize=True)
+            quantized.close()
+            gray.close()
+        os.replace(temp, target)
+        print(f"Gotowe: 800x600, {os.path.getsize(target)} B")
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Chromium przekroczył limit 45 sekund; przerwano render") from exc
+    finally:
+        for path in (raw, temp):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+if __name__ == "__main__":
+    render_image()
