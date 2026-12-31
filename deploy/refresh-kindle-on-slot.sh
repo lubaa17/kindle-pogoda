@@ -98,9 +98,9 @@ set -- $(cksum "$pending")
     exit 1
 }
 
-if cmp -s "$pending" "$output"; then
-    exit 0
-fi
+# Always invoke the display command for this slot, even if the PNG bytes are
+# unchanged. A matching local file alone does not prove that the e-ink screen
+# was refreshed during the previous cycle.
 
 remaining=$((target - $(date +%s)))
 if [ "$remaining" -gt 0 ]; then
