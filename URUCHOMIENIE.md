@@ -74,6 +74,12 @@ Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 
 ### Automatyczne pobieranie i wyświetlanie prywatnego obrazu
 
+Token zapisany na Kindle musi być tokenem fine-grained ograniczonym do prywatnego repozytorium `kindle-pogoda-prywatna`, z uprawnieniami:
+- **Actions: Read and write** — do uruchomienia workflow przez Kindle;
+- **Contents: Read-only** — do pobrania `weather.meta` i `weather.png`.
+
+Nie dawaj temu tokenowi uprawnienia `Contents: Read and write`. Publikację obrazu wykonuje `GITHUB_TOKEN` wewnątrz prywatnego workflow.
+
 Produkcja obrazu odbywa się w prywatnym repozytorium `kindle-pogoda-prywatna`.
 Nie kopiuj ponownie `deploy/private-weather.yml` do tego repozytorium:
 to starszy szablon godzinowy, a aktywny workflow ma osobny mechanizm slotów
