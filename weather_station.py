@@ -1773,28 +1773,48 @@ def build_html():
         f.write(html)
 
 def render_png(output="weather.png"):
+    """Render a verified 800x600 image with bounded browser lifetime and heap."""
     browser = os.getenv("CHROMIUM_BIN") or next(
         (path for name in ("google-chrome", "chromium", "chromium-browser")
          if (path := shutil.which(name))), None)
     if browser is None:
         raise RuntimeError("Brak Chromium lub Chrome")
     dashboard = Path("dashboard.html").resolve().as_uri()
+    output_path = Path(output).resolve()
     with TemporaryDirectory(dir=".") as scratch:
         raw = Path(scratch, "raw.png").resolve()
-        subprocess.run([browser, "--headless", "--no-sandbox", "--disable-gpu",
-                        "--hide-scrollbars", "--window-size=800,600",
-                        f"--screenshot={raw}", dashboard], check=True, timeout=60)
+        pending = Path(scratch, "weather.png").resolve()
+        cmd = [
+            browser, "--headless", "--no-sandbox", "--disable-gpu",
+            "--disable-dev-shm-usage", "--disable-extensions",
+            "--disable-background-networking", "--disable-default-apps",
+            "--no-first-run", "--no-default-browser-check",
+            "--renderer-process-limit=1", "--js-flags=--max-old-space-size=128",
+            "--hide-scrollbars", "--window-size=800,600",
+            f"--screenshot={raw}", dashboard,
+        ]
+        try:
+            subprocess.run(cmd, check=True, timeout=45,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("Chromium przekroczył limit 45 sekund") from exc
+        if not raw.is_file() or raw.stat().st_size > 8 * 1024 * 1024:
+            raise ValueError("Brak PNG z Chromium albo plik przekracza 8 MiB")
         with Image.open(raw) as image:
+            image.load()
             if image.size != (800, 600):
                 raise ValueError(f"Nieprawidłowy wymiar obrazu: {image.size}")
-            gray = image.convert("L").point([round(i/17)*17 for i in range(256)])
-            pending = raw.with_name("weather.png")
-            if gray.getextrema()[1] - gray.getextrema()[0] < 85:
+            gray = image.convert("L")
+            quantized = gray.point([round(i/17)*17 for i in range(256)])
+            if quantized.getextrema()[1] - quantized.getextrema()[0] < 85:
                 raise ValueError("Pusta plansza lub zbyt niski kontrast")
-            gray.save(pending)
-            with Image.open(pending) as saved:
-                saved.verify()
-            pending.replace(output)
+            quantized.save(pending, format="PNG", optimize=True)
+            quantized.close()
+            gray.close()
+        with Image.open(pending) as saved:
+            saved.verify()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        pending.replace(output_path)
 
 
 if __name__ == "__main__":
