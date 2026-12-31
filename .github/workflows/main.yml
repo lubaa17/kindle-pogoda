@@ -1,10 +1,9 @@
 name: Pogoda Kindle
+# Preview/test workflow on kindle-2.0-final. Production scheduling is handled by the private repository.
 on:
   workflow_dispatch:
   push:
     branches: [kindle-2.0-final]
-  schedule:
-    - cron: '25,55 4-22 * * *'
 permissions:
   contents: write
 concurrency:
