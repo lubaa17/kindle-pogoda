@@ -86,6 +86,10 @@ fizycznego ekranu.
 
 Na Kindle zaplanuj uruchomienie skryptu w ostatniej minucie każdego slotu:
 `29,59 0,5-23 * * *` — przy strefie urządzenia `Europe/Warsaw`.
+Czytnik najpierw sprawdza `weather.meta`; jeśli GitHub nie opublikował jeszcze
+żądanego slotu, sam wywołuje `workflow_dispatch` w prywatnym repozytorium,
+podając dokładny czas slotu. Następnie czeka na zgodne metadane, pobiera PNG,
+sprawdza jego CRC i rozmiar względem `weather.meta`, a dopiero potem wyświetla.
 Daje to odświeżenia o 00:30, 01:00, następnie od 05:30 do 00:00; nie budzi
 czytnika w przerwie 01:00–05:30. Jeśli zegar Kindle pracuje w innej strefie,
 najpierw przelicz godziny crona. Skrypt toleruje opóźnienie startu do 10 minut
@@ -100,7 +104,8 @@ sh refresh-kindle-on-slot.sh właściciel/repo plik_tokenu ścieżka_do_weather.
 
 Bez czwartego argumentu skrypt używa wbudowanego polecenia Kindle `eips`:
 odświeżenie częściowe przy zwykłych cyklach i pełne dwa razy dziennie
-(o 00:00 i 12:00). Można podać czwarty argument z własnym programem
+(o 00:00 i 12:00). Token musi mieć oba zakresy uprawnień wymienione wyżej;
+sam token tylko do odczytu nie może uruchomić generowania. Można podać czwarty argument z własnym programem
 wyświetlającym, jeśli urządzenie korzysta z innego mechanizmu.
 Polecenie wyświetlające musi przyjąć ścieżkę do pobranego PNG jako jedyny
 argument.
