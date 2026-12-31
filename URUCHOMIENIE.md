@@ -72,36 +72,50 @@ w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
 Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 `TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
 
-### Automatyczne pobieranie prywatnego obrazu
+### Automatyczne pobieranie i wyświetlanie prywatnego obrazu
 
-Użyj osobnego prywatnego repozytorium na obraz, bez pliku sesji Tuya.
-Skopiuj `deploy/private-weather.yml` do `.github/workflows/private-weather.yml`
-na jego domyślnej gałęzi. W ustawieniach Actions tego repozytorium ustaw
-`TUYA_STATE_REPO` i `TUYA_STATE_PAT` na istniejący magazyn sesji i jego
-token zapisu. Workflow startuje o :50 od 04:50 do 22:50 UTC i zapisuje `weather.png`
-wyłącznie w repozytorium prywatnym. Obraz jest przeznaczony na następną
-pełną godzinę. MZK pokazuje odjazdy od pełnej godziny planowanego wyświetlenia.
-Pierwsze uruchomienie można wykonać z zakładki Actions. Po zapisaniu obrazu
-da się go otworzyć na GitHubie po zalogowaniu.
+Produkcja obrazu odbywa się w prywatnym repozytorium `kindle-pogoda-prywatna`.
+Nie kopiuj ponownie `deploy/private-weather.yml` do tego repozytorium:
+to starszy szablon godzinowy, a aktywny workflow ma osobny mechanizm slotów
+co 30 minut i ochronę przed podwójną publikacją.
 
-Kindle potrzebuje osobnego tokenu GitHub z prawem **Contents: Read-only**
-tylko do repozytorium z obrazem. Umieść token w lokalnym pliku dostępnym
-dla skryptu pobierania. W istniejącym mechanizmie odświeżania wywołaj
-`sh fetch-kindle-weather.sh właściciel/repo plik_tokenu ścieżka_do_weather.png`
-i wyświetl pobrany plik. Skrypt wymaga powłoki, `curl` i podstawowych
-narzędzi systemowych. Przy błędzie pozostawia poprzedni obraz.
-Aby odświeżać ekran o pełnej godzinie, zaplanuj jedno uruchomienie na :59
-w godzinach publikacji (04:59–22:59 UTC) i wywołaj:
+Workflow prywatny przygotowuje obrazy dla lokalnych slotów :30 i :00
+(strefa `Europe/Warsaw`). Kindle musi pobierać i wyświetlać obraz w tych samych
+slotach. Samo wygenerowanie i opublikowanie PNG na GitHubie nie odświeża
+fizycznego ekranu.
+
+Na Kindle zaplanuj uruchomienie skryptu w ostatniej minucie każdego slotu:
+`29,59 0,5-23 * * *` — przy strefie urządzenia `Europe/Warsaw`.
+Daje to odświeżenia o 00:30, 01:00, następnie od 05:30 do 00:00; nie budzi
+czytnika w przerwie 01:00–05:30. Jeśli zegar Kindle pracuje w innej strefie,
+najpierw przelicz godziny crona. Skrypt toleruje opóźnienie startu do 10 minut
+po granicy slotu oraz uruchomienie w ostatnich 90 sekundach przed slotem.
+Nie wymaga dokładnego trafienia w jedną sekundę.
+
+Wywołanie na Kindle:
 
 ```sh
-sh refresh-kindle-on-hour.sh właściciel/repo plik_tokenu ścieżka_do_weather.png program_wyświetlający
+sh refresh-kindle-on-slot.sh właściciel/repo plik_tokenu ścieżka_do_weather.png
 ```
 
-Skrypt pobiera plik raz, po pobraniu czeka do :00 i przekazuje nowy obraz
-lokalnemu programowi wyświetlającemu. Przy braku sieci, niezmienionym obrazie
-lub niedotrzymaniu czasu zachowuje poprzedni ekran do kolejnego cyklu.
-Zadanie musi wystartować ze sprawnym Wi-Fi. Obsługa wybudzenia, Wi-Fi,
-zegara i właściwy program wyświetlający wymagają sprawdzenia na WP63GW.
+Bez czwartego argumentu skrypt używa wbudowanego polecenia Kindle `eips`:
+odświeżenie częściowe przy zwykłych cyklach i pełne dwa razy dziennie
+(o 00:00 i 12:00). Można podać czwarty argument z własnym programem
+wyświetlającym, jeśli urządzenie korzysta z innego mechanizmu.
+Polecenie wyświetlające musi przyjąć ścieżkę do pobranego PNG jako jedyny
+argument.
+
+Skrypt pobiera obraz do pliku tymczasowego, sprawdza sygnaturę PNG i porównuje
+go z lokalną kopią. Lokalną kopię podmienia dopiero po pomyślnym zakończeniu
+wyświetlania. Jeśli pobieranie lub wyświetlenie się nie powiedzie, poprzedni
+plik pozostaje zachowany. Skrypt `refresh-kindle-on-hour.sh` pozostaje
+kompatybilnym wejściem dla istniejącego zadania, ale nowe zadanie powinno
+wywoływać `refresh-kindle-on-slot.sh`.
+
+Na WP63GW trzeba jeszcze potwierdzić na urządzeniu, że `eips -g` poprawnie
+wyświetla używany PNG 800×600 i że zadanie crona faktycznie wybudza Kindle
+oraz uruchamia Wi-Fi. Sama poprawna publikacja na GitHubie nie potwierdza
+tych dwóch etapów.
 
 ### Wskazania temperatury i wilgotności w pokojach
 
