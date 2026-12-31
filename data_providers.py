@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import math
 import datetime
+import time
 from zoneinfo import ZoneInfo
 import requests
 from requests.adapters import HTTPAdapter
@@ -66,7 +67,7 @@ def stamp(value, tz=UTC):
 HTTP = requests.Session()
 HTTP.headers.update({"User-Agent": "KindleWeatherStation/2.0 (+https://github.com/lubaa17/kindle-pogoda)"})
 _RETRY = Retry(
-    total=3, connect=3, read=2, status=3, backoff_factor=0.6,
+    total=2, connect=2, read=0, status=2, backoff_factor=0.6,
     status_forcelist=(429, 500, 502, 503, 504),
     allowed_methods=frozenset(("GET",)),
     respect_retry_after_header=True, raise_on_status=False,
@@ -78,20 +79,29 @@ MAX_JSON_BYTES = 5 * 1024 * 1024
 def get_json(url, **kwargs):
     kwargs.setdefault("timeout", (5, 15))
     kwargs.setdefault("stream", True)
-    with HTTP.get(url, **kwargs) as response:
-        response.raise_for_status()
-        declared = response.headers.get("Content-Length")
-        if declared and int(declared) > MAX_JSON_BYTES:
-            raise ValueError(f"Odpowiedź API jest za duża ({declared} B)")
-        chunks, size = [], 0
-        for chunk in response.iter_content(chunk_size=65536):
-            if not chunk:
-                continue
-            size += len(chunk)
-            if size > MAX_JSON_BYTES:
-                raise ValueError(f"Odpowiedź API przekroczyła limit {MAX_JSON_BYTES} B")
-            chunks.append(chunk)
-        return json.loads(b"".join(chunks))
+    # Retry także po zerwaniu połączenia podczas odczytu strumienia.
+    for attempt in range(3):
+        try:
+            with HTTP.get(url, **kwargs) as response:
+                response.raise_for_status()
+                declared = response.headers.get("Content-Length")
+                if declared and int(declared) > MAX_JSON_BYTES:
+                    raise ValueError(f"Odpowiedź API jest za duża ({declared} B)")
+                chunks, size = [], 0
+                for chunk in response.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    size += len(chunk)
+                    if size > MAX_JSON_BYTES:
+                        raise ValueError(f"Odpowiedź API przekroczyła limit {MAX_JSON_BYTES} B")
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks))
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError):
+            if attempt >= 2:
+                raise
+            time.sleep(0.5 * (2 ** attempt))
+
 
 def met_to_wmo(sym):
     s = str(sym or '').split('_')[0]
