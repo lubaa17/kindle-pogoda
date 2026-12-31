@@ -9,6 +9,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,6 +27,7 @@ jobs:
           key: weather-data-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: weather-data-
       - name: Generowanie obrazu
+        timeout-minutes: 4
         env:
           MET_USER_AGENT: ${{ vars.MET_USER_AGENT }}
         run: python weather_station.py
