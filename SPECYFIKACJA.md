@@ -23,7 +23,7 @@ Struktura podana przez użytkownika:
     weather.png
     weather_station.py
 
-Używany wyłącznie `main.yml`. Nie uruchamiać drugiego workflow równolegle. Harmonogram `25,55 4-22 * * *` (UTC, nie czas polski); ręczne uruchomienie workflow_dispatch. To 38 zaplanowanych uruchomień dziennie; GitHub może je opóźnić. Zimą nominalnie 05:25--23:55, latem 06:25--00:55 następnego dnia. Nie zmieniać harmonogramu bez zgody.
+Produkcja używa kodu z publicznego repozytorium `lubaa17/kindle-pogoda`, gałęzi `kindle-2.0-final`, oraz prywatnego repozytorium `lubaa17/kindle-pogoda-prywatna`, gałęzi `main`. Produkcyjny workflow to wyłącznie `.github/workflows/private-weather.yml` w repozytorium prywatnym. Ma jedną próbę harmonogramową na slot: :19 i :49 w strefie `Europe/Warsaw`, generującą obrazy na :30 i :00. Kindle uruchamia klienta o :29 i :59; klient sprawdza `weather.meta`, a gdy slotu brakuje, sam wywołuje `workflow_dispatch` z dokładnym `rescue_slot`. Google Apps Script watchdog pozostaje wyłączony. Nie uruchamiać drugiego generatora równolegle.
 
 Pipeline: data_providers.py → weather_station.py generuje HTML → style.css → Chromium headless → zrzut → Pillow/skala szarości → weather.png → commit i push tylko przy zmianie. Zależności requirements.txt: requests, Pillow, ephem, imieniny, beautifulsoup4. Obecny workflow instaluje pakiety apt, w tym chromium-browser i fonts-dejavu-core, ale nie instaluje requirements.txt przez pip. Zweryfikować instalację Chromium na aktualnym runnerze, interpreter i zależności; nie zakładać, że pakiet apt chromium-browser działa. Uprawnienia contents: write. Nie umieszczać sekretów w repozytorium. Nie zmieniać adresu publikacji obrazu ani sposobu pobierania na Kindle bez sprawdzenia.
 
@@ -180,7 +180,7 @@ Wyświetlać wyłącznie planowe odjazdy przypadające w bieżącym cyklu odświ
 
 Podczas ostatniej aktualizacji przed nocną przerwą pokazać wszystkie pozostałe planowe odjazdy linii N w kierunku miasta, od rzeczywistego czasu generowania do pierwszej następnej porannej aktualizacji. Pozostałe linie nadal obejmuje zwykłe okno 30 minut. Pierwsza poranna aktualizacja przywraca standardowy cykl. Nie zwiększać częstotliwości aktualizacji ani wybudzeń Kindle.
 
-Ostatnią i pierwszą aktualizację wyznaczać automatycznie z istniejącego harmonogramu UTC `25,55 4-22 * * *` i przeliczać na Europe/Warsaw, uwzględniając DST, zmianę daty i dobę rozkładową. Nie opierać rozpoznania wyłącznie na stałej godzinie lokalnej. Uwzględnić opóźnienia GitHub; nie pokazywać odjazdów już minionych w chwili generowania. Nocny obraz jest statyczny i nie usuwa kolejnych odjazdów bez odświeżenia.
+Ostatnią i pierwszą aktualizację wyznaczać z lokalnych slotów :30 i :00 w `Europe/Warsaw`, z uwzględnieniem DST i zmiany daty. Próba serwerowa startuje o :19/:49; Kindle sprawdza publikację o :29/:59 i w razie braku uruchamia generowanie. Nie opierać rozpoznania wyłącznie na stałej godzinie UTC. Nie pokazywać odjazdów już minionych w chwili generowania. Nocny obraz jest statyczny i nie usuwa kolejnych odjazdów bez odświeżenia.
 
 Przy potwierdzonym braku odjazdów wszystkich wybranych linii w obowiązujących oknach ukryć cały pasek MZK, bez pustej ramki i bez pozostawiania wolnego miejsca. Odzyskaną przestrzeń przekazać sekcji znajdującej się bezpośrednio nad MZK; odpowiednio powiększyć i wyśrodkować jej zawartość. Zachować wszystkie kafelki, kompozycję pozostałych sekcji oraz całkowitą rozdzielczość 800×600. Gdy odjazdy wrócą, przywrócić zwykły układ. Dokładne skalowanie sprawdzić na rzeczywistym renderze; nie usuwać treści.
 
@@ -297,7 +297,7 @@ Pakiety zbiorcze, wspólne testy i jedna akceptacja wizualna na pakiet; zachowan
 
 ## Stan wydania 2.0 — gałąź testowa
 
-Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/moon.png pochodzą z tej bazy. Wdrożenie na gałęzi testowej generuje artefakt z obrazem. Harmonogram głównego workflow zachowuje UTC 04:25–22:55. Zduplikowany workflow usunięto na gałęzi testowej.
+Bazowy commit repozytorium to `9ab73cc`. Kompozycja panelu, style.css i .github/moon.png pochodzą z tej bazy. Wdrożenie na gałęzi testowej generuje artefakt z obrazem. Produkcyjny harmonogram znajduje się w prywatnym repozytorium i używa lokalnych slotów :30/:00. Workflow w publicznej gałęzi testowej służy wyłącznie do podglądu/testów; nie jest produkcyjnym schedulerem.
 
 | Obszar | Implementacja w kandydacie | Otwarte |
 | --- | --- | --- |
@@ -368,11 +368,11 @@ Kod 97 oznacza silną burzę. Kody 96 i 99 rozróżniają grad. Rodzaj opadu prz
 
 ### ALFA — integracja baterii Paperwhite 3 WP63GW (ustalenia z 4 grudnia 2026)
 
-Etap oczekuje na fizyczny czytnik. Przy godzinowym odświeżeniu skrypt urządzenia ma odczytać lokalny procent baterii i umieścić go w istniejącej ikonie na górnym pasku. W tym samym cyklu Wi-Fi ma wysłać procent oraz czas pomiaru przez HTTPS do pliku `kindle-battery.json` w prywatnym repozytorium. Zapis korzysta z osobnego poświadczenia ograniczonego do tego repozytorium. Poświadczenie pozostaje poza obrazem, logami i publicznym kodem.
+Etap oczekuje na fizyczny czytnik. Przy każdym półgodzinnym odświeżeniu skrypt urządzenia ma odczytać lokalny procent baterii i umieścić go w istniejącej ikonie na górnym pasku. W tym samym cyklu Wi-Fi ma wysłać procent oraz czas pomiaru przez HTTPS do pliku `kindle-battery.json` w prywatnym repozytorium. Zapis korzysta z osobnego poświadczenia ograniczonego do tego repozytorium. Poświadczenie pozostaje poza obrazem, logami i publicznym kodem.
 
 Kolejne generowanie PNG ma wczytać ostatni ważny odczyt. Brak lub przeterminowanie pomiaru oznacza kreskę. Nieudana wysyłka nie blokuje lokalnego wyświetlenia ani uśpienia. Następna próba następuje przy zwykłym odświeżeniu. Zapis telemetrii nie powinien uruchamiać dodatkowego zadania Actions. Laptop i telefon nie uczestniczą w tym procesie.
 
-Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne godzinowe wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem pełnej godziny.
+Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne półgodzinne wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem pełnej godziny.
 
 ### Kolejność i układ ostrzeżeń IMGW
 
@@ -381,3 +381,27 @@ Panel pokazuje wszystkie lokalne ostrzeżenia po nazwie. Alerty obowiązujące l
 ### Słońce i zamglenie
 
 Osiem krótkich promieni otacza tarczę o wypełnieniu zależnym od temperatury (poniżej 18°C, od 18°C, od 30°C). Duża ikona i prognoza godzinowa mogą pokazać „Możliwe zamglenie” na podstawie jednego zestawu danych Open-Meteo: dzień, kod 0–2, zachmurzenie poniżej 75%, wilgotność co najmniej 95% i widoczność 1–5 km. Pasma ciemnieją przy widoczności poniżej 3,5 km i ponownie poniżej 2 km. Jest to oszacowanie stacji. Mgła, szadź i opady zachowują własne symbole.
+
+
+## Audyt przyczyn i naprawa łańcucha odświeżania — 31 grudnia 2026
+
+### Ustalone przyczyny
+- Zielony status GitHub Actions potwierdzał jedynie wygenerowanie i publikację PNG. Nie potwierdzał pobrania pliku przez Kindle ani aktualizacji fizycznego ekranu.
+- Historia prywatnego repozytorium wykazała, że po zdarzeniu harmonogramowym nr 724 (31.12.2026, 12:22 UTC) kolejne automatyczne zdarzenia `schedule` nie pojawiły się w historii uruchomień. Workflow był aktywny, ale sam cron GitHuba nie zapewniał ciągłości.
+- Dotychczasowy skrypt pobierania nie uruchamiał sam generatora; oczekiwał na zewnętrzne wyświetlanie. Skrypt godzinowy i dokumentacja były niespójne z półgodzinnymi slotami produkcyjnymi.
+- Samo porównanie lokalnego PNG z pobranym plikiem nie może być traktowane jako dowód, że ekran e-ink został odświeżony.
+
+### Zmiana architektury
+- Prywatny workflow ma jedną próbę harmonogramową na slot (:19 i :49, Europe/Warsaw). Kindle uruchamia klienta w :29 i :59. Jeśli `weather.meta` nie zawiera żądanego slotu, Kindle wywołuje `workflow_dispatch` z dokładnym czasem Unix slotu.
+- Klient czeka na `weather.meta` z właściwym slotem, pobiera PNG i weryfikuje sumę POSIX `cksum` oraz rozmiar względem metadanych. Dopiero potem wyświetla obraz.
+- Lokalny plik jest podmieniany dopiero po powodzeniu polecenia wyświetlającego. Wyświetlanie jest wywoływane przy każdym slocie również wtedy, gdy bajty PNG się nie zmieniły.
+- Domyślnym mechanizmem wyświetlania jest Kindle `eips`: odświeżenie częściowe w zwykłych cyklach i pełne dwa razy dziennie. Można wskazać własny program wyświetlający.
+- Token Kindle wymaga tylko `Actions: Read and write` oraz `Contents: Read-only` w prywatnym repozytorium. `GITHUB_TOKEN` workflowu odpowiada za zapis PNG i metadanych.
+- Cron urządzenia w strefie Europe/Warsaw: `29,59 0,5-23 * * *`. Obejmuje sloty 00:30 i 01:00, potem 05:30–00:00; nie budzi czytnika w przerwie 01:00–05:30. Google Apps Script watchdog pozostaje wyłączony.
+
+### Weryfikacja i status
+- Potwierdzono w logach prywatnego uruchomienia nr 729: render 800×600, publikacja PNG i `weather.meta`; nie jest to dowód fizycznego odświeżenia Kindle.
+- Lokalny test skryptu klienta przeszedł: użycie już opublikowanego slotu bez dispatch, uruchomienie dispatch przy brakującym slocie, oczekiwanie na metadane, kontrola CRC/rozmiaru oraz zachowanie poprzedniego pliku przy błędnej sumie.
+- Pozostaje wdrożenie tokenu i crona na WP63GW oraz potwierdzenie `eips -g` na tym firmware. Tego nie da się potwierdzić z samego GitHuba. Do czasu instalacji klienta na czytniku harmonogram GitHuba pozostaje dodatkową próbą, nie gwarancją.
+- Przy 40 slotach dziennie i średnio jednej minucie runnera na render daje to orientacyjnie około 1200 minut prywatnego workflow miesięcznie. Rzeczywiste zużycie zależy od czasu każdego zadania i dodatkowych uruchomień; trzeba kontrolować limit rozliczeniowy GitHub.
+
