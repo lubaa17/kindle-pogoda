@@ -160,7 +160,8 @@ wait_wifi() {
 }
 fetch_file() {
     fetch_started=$(date +%s)
-    HTTP=$(curl -fLsS --connect-timeout 7 --max-time 20 -o "$2" -w '%{http_code}' \
+    max_time=${3:-20}
+    HTTP=$(curl -fLsS --connect-timeout 7 --max-time "$max_time" -o "$2" -w '%{http_code}' \
         -H "Authorization: Bearer $TOKEN" -H 'Accept: application/vnd.github.raw+json' \
         -H 'Cache-Control: no-cache' "$API/contents/$1?ref=main" 2>&3)
     result=$?
@@ -221,7 +222,7 @@ dispatch_render() {
 read_meta() {
     expected=
     published_slot=
-    fetch_file weather.meta "$STATE/meta"
+    fetch_file weather.meta "$STATE/meta" 10
     meta_fetch_status=$?
     [ "$meta_fetch_status" -eq 0 ] || return "$meta_fetch_status"
     read -r version published_slot generated crc size extra < "$STATE/meta" || return 1
@@ -239,16 +240,18 @@ read_meta() {
 rescue_slot() {
     target=$1
     dispatch_render "$target" || return 1
-    attempt=0
-    while [ "$attempt" -lt 18 ]; do
+    deadline=$(($(date +%s) + 180))
+    while [ "$(date +%s)" -lt "$deadline" ]; do
         if read_meta && [ "$published_slot" = "$target" ]; then
             log "RESCUE metadata ready slot=$target"
             return 0
         fi
         status=$?
         [ "$status" != 2 ] || return 2
-        attempt=$((attempt + 1))
-        [ "$attempt" -lt 18 ] && sleep 10
+        remaining=$((deadline - $(date +%s)))
+        [ "$remaining" -gt 0 ] || break
+        [ "$remaining" -le 10 ] || remaining=10
+        sleep "$remaining"
     done
     log "RESCUE timeout slot=$target after 180s"
     return 1
