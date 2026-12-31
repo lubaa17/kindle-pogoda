@@ -72,63 +72,30 @@ w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
 Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 `TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
 
-### Automatyczne pobieranie i wyświetlanie prywatnego obrazu
+### Automatyczne pobieranie i wyświetlanie prywatnego obrazu — ALFA r7b
 
-Token zapisany na Kindle musi być tokenem fine-grained ograniczonym do prywatnego repozytorium `kindle-pogoda-prywatna`, z uprawnieniami:
-- **Actions: Read and write** — do uruchomienia workflow przez Kindle;
-- **Contents: Read-only** — do pobrania `weather.meta` i `weather.png`.
+**Zalecana ścieżka dla Kindle z działającym ALFA r7a:** zaktualizuj istniejący plik `/mnt/us/ALFA.sh` do wersji `deploy/ALFA.sh` (r7b). To jest aktualizacja jednego istniejącego skryptu, a nie instalacja nowego systemu.
 
-Nie dawaj temu tokenowi uprawnienia `Contents: Read and write`. Publikację obrazu wykonuje `GITHUB_TOKEN` wewnątrz prywatnego workflow.
+Wersja r7a pobierała wyłącznie `weather.meta` i `weather.png`. Jeśli GitHub pominął zaplanowane generowanie, ALFA ponawiała pobieranie, ale nie mogła uruchomić generatora. Wcześniej brakujące uruchomienia uzupełniał zewnętrzny watchdog. Wersja r7b dodaje do ALFA bezpośredni, ograniczony do bieżącego slotu `workflow_dispatch`:
+1. sprawdza metadane obrazu dla aktualnego slotu;
+2. jeśli metadane są brakujące lub starsze, zleca prywatnemu workflow wygenerowanie dokładnie tego slotu;
+3. czeka do 180 sekund na zgodne metadane;
+4. pobiera PNG, sprawdza CRC, rozmiar i sygnaturę pliku;
+5. wyświetla obraz przez `eips`, z pełnym GC16 i awaryjnym zwykłym odświeżeniem.
 
-Produkcja obrazu odbywa się w prywatnym repozytorium `kindle-pogoda-prywatna`.
-Nie kopiuj ponownie `deploy/private-weather.yml` do tego repozytorium:
-to starszy szablon godzinowy, a aktywny workflow ma osobny mechanizm slotów
-co 30 minut i ochronę przed podwójną publikacją.
+Nie przywracaj Google Apps Script. Nie instaluj równolegle `refresh-kindle-on-slot.sh`, `fetch-kindle-weather.sh` ani dodatkowego crona dla tej ścieżki — r7b wykonuje harmonogram i obsługę wybudzania we własnej pętli. Zachowaj istniejące pliki `alfa_token.txt`, `weather.png`, katalogi `alfa_status` i `alfa_battery`. Skrypt nadal zapisuje log w `/mnt/us/alfa_test.log`.
 
-Workflow prywatny przygotowuje obrazy dla lokalnych slotów :30 i :00
-(strefa `Europe/Warsaw`). Kindle musi pobierać i wyświetlać obraz w tych samych
-slotach. Samo wygenerowanie i opublikowanie PNG na GitHubie nie odświeża
-fizycznego ekranu.
+Token w `/mnt/us/alfa_token.txt` musi być fine-grained PAT ograniczonym do prywatnego repozytorium `kindle-pogoda-prywatna`, z uprawnieniami:
+- **Actions: Read and write** — wymagane do uruchomienia workflow przez Kindle;
+- **Contents: Read-only** — wymagane do pobrania `weather.meta` i `weather.png`.
 
-Na Kindle zaplanuj uruchomienie skryptu w ostatniej minucie każdego slotu:
-`29,59 0,5-23 * * *` — przy strefie urządzenia `Europe/Warsaw`.
-Czytnik najpierw sprawdza `weather.meta`; jeśli GitHub nie opublikował jeszcze
-żądanego slotu, sam wywołuje `workflow_dispatch` w prywatnym repozytorium,
-podając dokładny czas slotu. Następnie czeka na zgodne metadane, pobiera PNG,
-sprawdza jego CRC i rozmiar względem `weather.meta`, a dopiero potem wyświetla.
-Daje to odświeżenia o 00:30, 01:00, następnie od 05:30 do 00:00; nie budzi
-czytnika w przerwie 01:00–05:30. Jeśli zegar Kindle pracuje w innej strefie,
-najpierw przelicz godziny crona. Skrypt toleruje opóźnienie startu do 10 minut
-po granicy slotu oraz uruchomienie w ostatnich 90 sekundach przed slotem.
-Nie wymaga dokładnego trafienia w jedną sekundę.
+GitHub wymaga uprawnienia Actions: write dla endpointu tworzącego zdarzenie workflow dispatch ([dokumentacja GitHub](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)). Nie dawaj temu tokenowi Contents: write. Publikację obrazu wykonuje `GITHUB_TOKEN` wewnątrz prywatnego workflow. Nigdy nie wklejaj tokenu do rozmowy ani logów.
 
-Umieść pliki `refresh-kindle-on-slot.sh` i `fetch-kindle-weather.sh` w tym samym katalogu na Kindle. Jeśli istniejący cron nadal wywołuje `refresh-kindle-on-hour.sh`, skopiuj również ten mały plik zgodności — on także uruchamia nowy skrypt z tego samego katalogu.
+Po podmianie pliku trzeba zakończyć starą instancję ALFA i uruchomić nową wersję w ten sam sposób, w jaki uruchamiana była r7a. Nie uruchamiaj dwóch instancji jednocześnie. Samo zapisanie nowego pliku na Kindle nie aktualizuje procesu, który już działa w pamięci.
 
-Wywołanie na Kindle:
+Jeśli próba ratunkowa otrzyma HTTP 401/403, log zapisze `RESCUE denied - token requires Actions: write`. Wtedy należy poprawić uprawnienie tokenu w GitHub i ponownie uruchomić ALFA. Brak takiego błędu nie jest jeszcze dowodem, że fizyczny ekran wyświetlił obraz — to trzeba potwierdzić logiem `SYNC confirmed` oraz `DISPLAY accepted`.
 
-```sh
-sh refresh-kindle-on-slot.sh właściciel/repo plik_tokenu ścieżka_do_weather.png
-```
-
-Bez czwartego argumentu skrypt używa wbudowanego polecenia Kindle `eips`:
-odświeżenie częściowe przy zwykłych cyklach i pełne dwa razy dziennie
-(o 00:00 i 12:00). Token musi mieć oba zakresy uprawnień wymienione wyżej;
-sam token tylko do odczytu nie może uruchomić generowania. Można podać czwarty argument z własnym programem
-wyświetlającym, jeśli urządzenie korzysta z innego mechanizmu.
-Polecenie wyświetlające musi przyjąć ścieżkę do pobranego PNG jako jedyny
-argument.
-
-Skrypt pobiera obraz do pliku tymczasowego, sprawdza sygnaturę PNG i porównuje
-go z lokalną kopią. Lokalną kopię podmienia dopiero po pomyślnym zakończeniu
-wyświetlania. Jeśli pobieranie lub wyświetlenie się nie powiedzie, poprzedni
-plik pozostaje zachowany. Skrypt `refresh-kindle-on-hour.sh` pozostaje
-kompatybilnym wejściem dla istniejącego zadania, ale nowe zadanie powinno
-wywoływać `refresh-kindle-on-slot.sh`.
-
-Na WP63GW trzeba jeszcze potwierdzić na urządzeniu, że `eips -g` poprawnie
-wyświetla używany PNG 800×600 i że zadanie crona faktycznie wybudza Kindle
-oraz uruchamia Wi-Fi. Sama poprawna publikacja na GitHubie nie potwierdza
-tych dwóch etapów.
+**Alternatywna ścieżka:** `refresh-kindle-on-slot.sh` i `fetch-kindle-weather.sh` pozostają osobnym wariantem dla urządzeń sterowanych zewnętrznym cronem. Nie łącz go z działającą pętlą ALFA r7b.
 
 ### Wskazania temperatury i wilgotności w pokojach
 
