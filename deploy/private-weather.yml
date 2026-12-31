@@ -1,9 +1,8 @@
 name: Prywatna stacja Kindle
+# DEPRECATED hourly template. Do not copy to production; the Kindle client now dispatches missing half-hour slots.
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '50 4-22 * * *'
 
 permissions:
   contents: write
