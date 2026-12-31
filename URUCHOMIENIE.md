@@ -102,6 +102,8 @@ najpierw przelicz godziny crona. Skrypt toleruje opóźnienie startu do 10 minut
 po granicy slotu oraz uruchomienie w ostatnich 90 sekundach przed slotem.
 Nie wymaga dokładnego trafienia w jedną sekundę.
 
+Umieść pliki `refresh-kindle-on-slot.sh` i `fetch-kindle-weather.sh` w tym samym katalogu na Kindle. Jeśli istniejący cron nadal wywołuje `refresh-kindle-on-hour.sh`, skopiuj również ten mały plik zgodności — on także uruchamia nowy skrypt z tego samego katalogu.
+
 Wywołanie na Kindle:
 
 ```sh
