@@ -372,7 +372,7 @@ Etap oczekuje na fizyczny czytnik. Przy każdym półgodzinnym odświeżeniu skr
 
 Kolejne generowanie PNG ma wczytać ostatni ważny odczyt. Brak lub przeterminowanie pomiaru oznacza kreskę. Nieudana wysyłka nie blokuje lokalnego wyświetlenia ani uśpienia. Następna próba następuje przy zwykłym odświeżeniu. Zapis telemetrii nie powinien uruchamiać dodatkowego zadania Actions. Laptop i telefon nie uczestniczą w tym procesie.
 
-Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne półgodzinne wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem pełnej godziny.
+Po dostawie sprawdzić wersję firmware, możliwość uruchamiania skryptu, odczyt i położenie procentu, połączenie HTTPS, zapis i odbiór pomiaru przez generator, zachowanie po utracie Wi-Fi oraz uśpienie i kolejne półgodzinne wybudzenie. Sprawdzić na urządzeniu czas rzeczywistej zmiany obrazu względem lokalnego slotu :30/:00.
 
 ### Kolejność i układ ostrzeżeń IMGW
 
