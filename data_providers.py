@@ -4,9 +4,12 @@ import os
 from pathlib import Path
 import math
 import datetime
+import time
 from calendar import monthrange
 from zoneinfo import ZoneInfo
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 try:
     import ephem
 except ImportError:
@@ -59,10 +62,45 @@ def stamp(value, tz=UTC):
     d = datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
     return d.replace(tzinfo=tz) if d.tzinfo is None else d
 
+# Współdzielona sesja GET z ograniczonymi ponowieniami i rozmiarem odpowiedzi.
+HTTP = requests.Session()
+HTTP.headers.update({"User-Agent": "KindleWeatherStation/2.0 (+https://github.com/lubaa17/kindle-pogoda)"})
+_RETRY = Retry(
+    total=2, connect=2, read=0, status=2, backoff_factor=0.6,
+    status_forcelist=(429, 500, 502, 503, 504),
+    allowed_methods=frozenset(("GET",)),
+    respect_retry_after_header=True, raise_on_status=False,
+)
+HTTP.mount("https://", HTTPAdapter(max_retries=_RETRY, pool_connections=4, pool_maxsize=4))
+HTTP.mount("http://", HTTPAdapter(max_retries=_RETRY, pool_connections=2, pool_maxsize=2))
+MAX_JSON_BYTES = 5 * 1024 * 1024
+
 def get_json(url, **kwargs):
-    r = requests.get(url, timeout=(5, 12), **kwargs)
-    r.raise_for_status()
-    return r.json()
+    kwargs.setdefault("timeout", (5, 15))
+    kwargs.setdefault("stream", True)
+    # Retry także po zerwaniu połączenia w trakcie odczytu odpowiedzi.
+    for attempt in range(3):
+        try:
+            with HTTP.get(url, **kwargs) as response:
+                response.raise_for_status()
+                declared = response.headers.get("Content-Length")
+                if declared and int(declared) > MAX_JSON_BYTES:
+                    raise ValueError(f"Odpowiedź API jest za duża ({declared} B)")
+                chunks, size = [], 0
+                for chunk in response.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    size += len(chunk)
+                    if size > MAX_JSON_BYTES:
+                        raise ValueError(f"Odpowiedź API przekroczyła limit {MAX_JSON_BYTES} B")
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks))
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError):
+            if attempt >= 2:
+                raise
+            time.sleep(0.5 * (2 ** attempt))
+
 
 from weather_symbols import om_context, met_context
 
@@ -382,17 +420,36 @@ def imgw(now):
     return result
 
 CACHE=Path(os.getenv('WEATHER_CACHE','weather_cache.json'))
+CACHE_MAX_BYTES = 2 * 1024 * 1024
+
 def read_cache(now, max_age=3600):
     try:
-        j=json.loads(CACHE.read_text()); age=(now-stamp(j['saved'])).total_seconds()
-        if 0<=age<=max_age: return j['weather'], int(age//60)
-    except (OSError,ValueError,KeyError,TypeError): pass
+        if not CACHE.is_file() or CACHE.stat().st_size > CACHE_MAX_BYTES:
+            return None, 0
+        j=json.loads(CACHE.read_text(encoding='utf-8'))
+        age=(now-stamp(j['saved'])).total_seconds()
+        weather=j['weather']
+        if 0<=age<=max_age and isinstance(weather,dict):
+            return weather, int(age//60)
+    except (OSError,ValueError,KeyError,TypeError,OverflowError):
+        pass
     return None,0
 
 def save_cache(now,out):
+    tmp = None
     try:
-        tmp=CACHE.with_suffix('.tmp'); tmp.write_text(json.dumps({'saved':now.isoformat(),'weather':out},allow_nan=False)); tmp.replace(CACHE)
-    except (OSError,ValueError) as e: print(f'Cache: {e}')
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        payload=json.dumps({'saved':now.isoformat(),'weather':out},allow_nan=False,separators=(',',':'))
+        if len(payload.encode('utf-8')) > CACHE_MAX_BYTES:
+            raise ValueError('Cache przekracza limit 2 MiB')
+        tmp=CACHE.with_name(CACHE.name+'.tmp')
+        tmp.write_text(payload,encoding='utf-8')
+        tmp.replace(CACHE)
+    except (OSError,ValueError,TypeError) as e:
+        print(f'Cache: {e}')
+        if tmp:
+            try: tmp.unlink(missing_ok=True)
+            except OSError: pass
 
 def fetch_weather(now):
     out=blank(now); live=False
