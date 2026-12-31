@@ -405,3 +405,32 @@ Osiem krótkich promieni otacza tarczę o wypełnieniu zależnym od temperatury 
 - Pozostaje wdrożenie tokenu i crona na WP63GW oraz potwierdzenie `eips -g` na tym firmware. Tego nie da się potwierdzić z samego GitHuba. Do czasu instalacji klienta na czytniku harmonogram GitHuba pozostaje dodatkową próbą, nie gwarancją.
 - Przy 40 slotach dziennie i średnio jednej minucie runnera na render daje to orientacyjnie około 1200 minut prywatnego workflow miesięcznie. Rzeczywiste zużycie zależy od czasu każdego zadania i dodatkowych uruchomień; trzeba kontrolować limit rozliczeniowy GitHub.
 
+
+
+## 13. Audyt integracji Kindle ALFA — 31.12.2026
+
+### Potwierdzona przyczyna luki w odświeżaniu
+
+Przeanalizowano pełny plik `ALFA.sh` r7a przechowywany w bibliotece projektu. Skrypt pobierał `weather.meta` i `weather.png`, sprawdzał CRC/rozmiar i sygnaturę PNG, a następnie wyświetlał obraz przez `eips`. Obsługiwał ponawianie pobierania, ale **nie wywoływał** endpointu GitHub `workflow_dispatch`. Ponawianie GET nie mogło spowodować wygenerowania nowego obrazu.
+
+Wcześniejszy watchdog Google Apps Script uruchamiał prywatny workflow przez `workflow_dispatch`. Po wyłączeniu watchdoga i pominięciu zaplanowanego uruchomienia GitHub nie było aktywnego mechanizmu, który zleciłby brakujący render. To tłumaczy, dlaczego samo poprawne działanie generatora nie gwarantowało aktualizacji planszy.
+
+### Wdrożona poprawka klienta
+
+Dodano `deploy/ALFA.sh` — aktualizację istniejącego klienta do wersji r7b. Zachowuje dotychczasową pętlę, wybudzanie, logowanie, weryfikację obrazu i sposób wyświetlania. Nowa funkcja ratunkowa:
+- wykrywa brakujące lub starsze metadane bieżącego slotu;
+- sprawdza, czy wyliczony przez Kindle slot jest zgodny z 13-minutowym wyprzedzeniem prywatnego workflow;
+- wywołuje `workflow_dispatch` z dokładnym `rescue_slot`;
+- oczekuje maksymalnie 180 sekund na metadane tego slotu;
+- dopiero potem pobiera i wyświetla obraz.
+
+Nie wymaga Google Apps Script, KUAL, SSH, osobnego crona ani instalowania dodatkowych skryptów pomocniczych. Wymaga jednorazowej podmiany istniejącego `/mnt/us/ALFA.sh` i ponownego uruchomienia procesu. Dotychczasowe `alfa_token.txt`, `weather.png`, `alfa_status` i `alfa_battery` pozostają na miejscu.
+
+Token fine-grained PAT w `/mnt/us/alfa_token.txt` musi mieć dla prywatnego repozytorium `kindle-pogoda-prywatna` uprawnienia `Actions: write` oraz `Contents: read`. Brak Actions: write zostanie zapisany w logu jako `RESCUE denied`. Tokenu nie wolno udostępniać.
+
+### Weryfikacja
+
+- `sh -n deploy/ALFA.sh` — składnia POSIX shell.
+- `deploy/test-alfa-rescue.sh` — scenariusze odpowiedzi HTTP 204, 403 i niezgodnego slotu.
+- GitHub Actions run #328: krok `Testy klienta Kindle ALFA` zakończony sukcesem.
+- **Nie wykonano testu na fizycznym Kindle.** Poprawne testy serwerowe nie potwierdzają jeszcze, że nowy skrypt został podmieniony, uruchomiony, pobrał obraz i wyświetlił go na ekranie. Po instalacji wymagane jest sprawdzenie `alfa_test.log`, w szczególności wpisów `RESCUE accepted`, `SYNC confirmed` i `DISPLAY accepted`.
