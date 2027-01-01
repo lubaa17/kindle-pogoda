@@ -218,7 +218,7 @@ dispatch_render() {
         return 0
     fi
     if [ "$HTTP" = 401 ] || [ "$HTTP" = 403 ]; then
-        printf 'denied %s\\n' "$dispatch_started" > "$marker"
+        printf 'denied %s\n' "$dispatch_started" > "$marker"
         log "RESCUE denied - token requires Actions: write; slot=$target"
         return 2
     fi
