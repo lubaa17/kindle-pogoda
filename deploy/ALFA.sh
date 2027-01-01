@@ -218,11 +218,11 @@ dispatch_render() {
         return 0
     fi
     if [ "$HTTP" = 401 ] || [ "$HTTP" = 403 ]; then
-        printf 'denied %s\n' "$dispatch_started" > "$marker"
+        printf 'denied %s\\n' "$dispatch_started" > "$marker"
         log "RESCUE denied - token requires Actions: write; slot=$target"
-    else
-        log "RESCUE request failed; a later cycle may retry slot=$target"
+        return 2
     fi
+    log "RESCUE request failed; a later cycle may retry slot=$target"
     return 1
 }
 read_meta() {
@@ -248,12 +248,15 @@ rescue_slot() {
     dispatch_render "$target" || return 1
     deadline=$(($(date +%s) + 180))
     while [ "$(date +%s)" -lt "$deadline" ]; do
-        if read_meta && [ "$published_slot" = "$target" ]; then
-            log "RESCUE metadata ready slot=$target"
-            return 0
+        if read_meta; then
+            if [ "$published_slot" = "$target" ]; then
+                log "RESCUE metadata ready slot=$target"
+                return 0
+            fi
+        else
+            status=$?
+            [ "$status" != 2 ] || return 2
         fi
-        status=$?
-        [ "$status" != 2 ] || return 2
         remaining=$((deadline - $(date +%s)))
         [ "$remaining" -gt 0 ] || break
         [ "$remaining" -le 10 ] || remaining=10
