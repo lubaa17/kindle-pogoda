@@ -21,7 +21,7 @@ run_case() {
     # whereas flooring the current time would incorrectly produce 13:30.
     now=$(TZ=Europe/Warsaw date -d '2027-01-01 13:53:00' +%s)
     date() {
-        if [ "${1:-}" = +%s ]; then printf '%s\\n' "$now"; else command date "$@"; fi
+        if [ "${1:-}" = +%s ]; then printf '%s\n' "$now"; else command date "$@"; fi
     }
     eval "$(extract display_target_slot)"
     SLOT=$(display_target_slot "$now")
