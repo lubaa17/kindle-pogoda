@@ -36,7 +36,7 @@ run_case() {
     meta_fetches=0
     HTTP=
     log() { printf '%s\n' "$*" >> "$STATE/log"; }
-    curl() { printf 'x\\n' >> "$STATE/dispatch.calls"; printf '%s' "$mock_http"; return 0; }
+    curl() { printf x >> "$STATE/dispatch.calls"; printf '%s' "$mock_http"; return 0; }
     fetch_file() {
         if [ "$1" != weather.meta ]; then return 1; fi
         meta_fetches=$((meta_fetches + 1))
@@ -75,13 +75,13 @@ run_case() {
       denied)
         [ "$rc" -eq 2 ]
         grep -q 'RESCUE denied - token requires Actions: write' "$STATE/log"
-        [ "$(wc -l < "$STATE/dispatch.calls")" -eq 1 ]
+        [ "$(wc -c < "$STATE/dispatch.calls")" -eq 1 ]
         set +e
         sync_board
         second_rc=$?
         set -e
         [ "$second_rc" -eq 2 ]
-        [ "$(wc -l < "$STATE/dispatch.calls")" -eq 1 ]
+        [ "$(wc -c < "$STATE/dispatch.calls")" -eq 1 ]
         ;;
       mismatch)
         [ "$rc" -eq 1 ]
