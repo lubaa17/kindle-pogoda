@@ -40,7 +40,7 @@ rotate_log() {
     fi
 }
 rotate_log
-log "START ALFA-40-r7b-RESCUE"
+log "START ALFA-40-r7c-RESCUE-SLOT-FIX"
 for p in /sys/class/rtc/rtc*/wakealarm /sys/power/state; do
     [ -e "$p" ] && log "AVAILABLE $p"
 done
