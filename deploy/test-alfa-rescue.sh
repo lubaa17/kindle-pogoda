@@ -73,14 +73,26 @@ run_case() {
         grep -q 'DOWNLOAD skipped - local image verified' "$STATE/log"
         ;;
       denied)
-        [ "$rc" -eq 2 ]
+        rm -f "$STATE/dispatch.calls" "$STATE"/dispatch.*
+        set +e
+        dispatch_render "$SLOT"
+        denied_rc=$?
+        set -e
+        [ "$denied_rc" -eq 2 ]
         grep -q 'RESCUE denied - token requires Actions: write' "$STATE/log"
         [ "$(wc -c < "$STATE/dispatch.calls")" -eq 1 ]
         set +e
-        sync_board
+        dispatch_render "$SLOT"
         second_rc=$?
         set -e
         [ "$second_rc" -eq 2 ]
+        [ "$(wc -c < "$STATE/dispatch.calls")" -eq 1 ]
+        rm -f "$STATE/dispatch.calls" "$STATE"/dispatch.*
+        set +e
+        rescue_slot "$SLOT"
+        rescue_rc=$?
+        set -e
+        [ "$rescue_rc" -eq 2 ]
         [ "$(wc -c < "$STATE/dispatch.calls")" -eq 1 ]
         ;;
       mismatch)
