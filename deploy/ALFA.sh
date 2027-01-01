@@ -172,6 +172,12 @@ fetch_file() {
         return 1
     fi
 }
+# Match the production workflow's 13-minute lead when choosing a display slot.
+# At 13:53, for example, the target is 14:00 (not the already-started 13:30 slot).
+display_target_slot() {
+    now=$1
+    echo $(((now + 780) / 1800 * 1800))
+}
 # Request a one-time render if GitHub's scheduled run missed this display slot.
 # The private workflow validates rescue_slot and refuses stale or wrong slots.
 dispatch_render() {
@@ -408,7 +414,7 @@ else
             attempt_start=$(date +%s)
             wait_wifi
             NOW=$(date +%s)
-            SLOT=$((NOW - NOW % 1800))
+            SLOT=$(display_target_slot "$NOW")
             log "ATTEMPT n=$((attempt+1)) route_wait=$(($(date +%s)-attempt_start)) slot=$SLOT"
             if sync_board; then
                 confirmed=1
