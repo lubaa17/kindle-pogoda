@@ -1,5 +1,8 @@
 name: TEMP - test dostarczania harmonogramu GitHub
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/schedule-probe.yml']
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
