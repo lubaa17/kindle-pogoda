@@ -17,10 +17,16 @@ run_case() {
     mkdir -p "$STATE"
     TOKEN=test_token
     API=https://api.github.com/repos/lubaa17/kindle-pogoda-prywatna
-    now=$(date +%s)
-    target=$(((now + 780) / 1800 * 1800))
+    # Freeze time at 13:53 Europe/Warsaw: the correct display target is 14:00,
+    # whereas flooring the current time would incorrectly produce 13:30.
+    now=$(TZ=Europe/Warsaw date -d '2027-01-01 13:53:00' +%s)
+    date() {
+        if [ "${1:-}" = +%s ]; then printf '%s\\n' "$now"; else command date "$@"; fi
+    }
+    eval "$(extract display_target_slot)"
+    SLOT=$(display_target_slot "$now")
+    target=$SLOT
     [ "$target_mode" = match ] || target=$((target + 1800))
-    SLOT=$target
     HTTP=
     log() { printf '%s\n' "$*" >> "$STATE/log"; }
     curl() { printf '%s' "$mock_http"; return 0; }
@@ -42,6 +48,8 @@ run_case() {
     case "$name" in
       success)
         [ "$rc" -eq 0 ]
+        [ "$SLOT" -eq "$(((now + 780) / 1800 * 1800))" ]
+        [ "$SLOT" -ne "$((now - now % 1800))" ]
         grep -q 'RESCUE accepted' "$STATE/log"
         grep -q 'RESCUE metadata ready' "$STATE/log"
         ;;
