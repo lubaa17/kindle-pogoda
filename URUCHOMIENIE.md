@@ -72,18 +72,18 @@ w razie potrzeby, a Actions zapisuje jej nowe dane do prywatnego repozytorium.
 Po wygaśnięciu tokenu GitHub trzeba zastąpić go nowym w sekrecie
 `TUYA_STATE_PAT`. Jeżeli Tuya cofnie autoryzację, ponów parowanie.
 
-### Automatyczne pobieranie i wyświetlanie prywatnego obrazu — ALFA r7b
+### Automatyczne pobieranie i wyświetlanie prywatnego obrazu — ALFA r7c
 
-**Zalecana ścieżka dla Kindle z działającym ALFA r7a:** zaktualizuj istniejący plik `/mnt/us/ALFA.sh` do wersji `deploy/ALFA.sh` (r7b). To jest aktualizacja jednego istniejącego skryptu, a nie instalacja nowego systemu.
+**Zalecana ścieżka dla Kindle z działającym ALFA r7a:** zaktualizuj istniejący plik `/mnt/us/ALFA.sh` do wersji `deploy/ALFA.sh` (r7c). To jest aktualizacja jednego istniejącego skryptu, a nie instalacja nowego systemu.
 
-Wersja r7a pobierała wyłącznie `weather.meta` i `weather.png`. Jeśli GitHub pominął zaplanowane generowanie, ALFA ponawiała pobieranie, ale nie mogła uruchomić generatora. Wcześniej brakujące uruchomienia uzupełniał zewnętrzny watchdog. Wersja r7b dodaje do ALFA bezpośredni, ograniczony do bieżącego slotu `workflow_dispatch`:
+Wersja r7a pobierała wyłącznie `weather.meta` i `weather.png`. Wersja r7b dodała bezpośredni, ograniczony do slotu `workflow_dispatch`, ale miała błąd: klient przekazywał bieżący slot, a generator oczekiwał slotu przesuniętego o 13 minut. W praktyce żądanie ratunkowe mogło być odrzucane. Wersja r7c naprawia wspólne wyliczanie celu i dodaje test integracyjny. Wersja r7c:
 1. sprawdza metadane obrazu dla aktualnego slotu;
 2. jeśli metadane są brakujące lub starsze, zleca prywatnemu workflow wygenerowanie dokładnie tego slotu;
 3. czeka do 180 sekund na zgodne metadane;
 4. pobiera PNG, sprawdza CRC, rozmiar i sygnaturę pliku;
 5. wyświetla obraz przez `eips`, z pełnym GC16 i awaryjnym zwykłym odświeżeniem.
 
-Nie przywracaj Google Apps Script. Nie instaluj równolegle `refresh-kindle-on-slot.sh`, `fetch-kindle-weather.sh` ani dodatkowego crona dla tej ścieżki — r7b wykonuje harmonogram i obsługę wybudzania we własnej pętli. Zachowaj istniejące pliki `alfa_token.txt`, `weather.png`, katalogi `alfa_status` i `alfa_battery`. Skrypt nadal zapisuje log w `/mnt/us/alfa_test.log`.
+Nie przywracaj Google Apps Script. Nie instaluj równolegle `refresh-kindle-on-slot.sh`, `fetch-kindle-weather.sh` ani dodatkowego crona dla tej ścieżki — r7c wykonuje harmonogram i obsługę wybudzania we własnej pętli. Zachowaj istniejące pliki `alfa_token.txt`, `weather.png`, katalogi `alfa_status` i `alfa_battery`. Skrypt nadal zapisuje log w `/mnt/us/alfa_test.log`.
 
 Token w `/mnt/us/alfa_token.txt` musi być fine-grained PAT ograniczonym do prywatnego repozytorium `kindle-pogoda-prywatna`, z uprawnieniami:
 - **Actions: Read and write** — wymagane do uruchomienia workflow przez Kindle;
