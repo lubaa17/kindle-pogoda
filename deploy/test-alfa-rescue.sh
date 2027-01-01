@@ -22,7 +22,7 @@ run_case() {
     # not the already-started 13:30 slot.
     now=$(TZ=Europe/Warsaw date -d '2027-01-01 13:53:00' +%s)
     date() {
-        if [ "${1:-}" = +%s ]; then printf '%s\\n' "$now"; else command date "$@"; fi
+        if [ "${1:-}" = +%s ]; then printf '%s\n' "$now"; else command date "$@"; fi
     }
     eval "$(extract display_target_slot)"
     NOW=$now
@@ -34,7 +34,7 @@ run_case() {
     local_size=$2
     meta_fetches=0
     HTTP=
-    log() { printf '%s\\n' "$*" >> "$STATE/log"; }
+    log() { printf '%s\n' "$*" >> "$STATE/log"; }
     curl() { printf '%s' "$mock_http"; return 0; }
     fetch_file() {
         if [ "$1" != weather.meta ]; then return 1; fi
@@ -43,7 +43,7 @@ run_case() {
             HTTP=404
             return 1
         fi
-        printf 'v1 %s %s %s %s\\n' "$SLOT" "$now" "$local_crc" "$local_size" > "$2"
+        printf 'v1 %s %s %s %s\n' "$SLOT" "$now" "$local_crc" "$local_size" > "$2"
         HTTP=200
         return 0
     }
@@ -76,7 +76,7 @@ run_case() {
         grep -q 'RESCUE deferred' "$STATE/log"
         ;;
     esac
-    printf '%s: OK\\n' "$name"
+    printf '%s: OK\n' "$name"
 }
 
 run_case success 204 match
