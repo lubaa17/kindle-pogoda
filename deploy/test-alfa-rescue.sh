@@ -13,6 +13,7 @@ run_case() {
     name=$1
     mock_http=$2
     target_mode=$3
+    meta_mode=${4:-missing}
     STATE="$TEST_ROOT/$name"
     BASE="$STATE/base"
     mkdir -p "$STATE" "$BASE"
@@ -40,6 +41,10 @@ run_case() {
         if [ "$1" != weather.meta ]; then return 1; fi
         meta_fetches=$((meta_fetches + 1))
         if [ "$meta_fetches" -eq 1 ]; then
+            if [ "$meta_mode" = denied ]; then
+                HTTP=403
+                return 2
+            fi
             HTTP=404
             return 1
         fi
@@ -68,12 +73,17 @@ run_case() {
         grep -q 'DOWNLOAD skipped - local image verified' "$STATE/log"
         ;;
       denied)
-        [ "$rc" -eq 1 ]
+        [ "$rc" -eq 2 ]
         grep -q 'RESCUE denied - token requires Actions: write' "$STATE/log"
         ;;
       mismatch)
         [ "$rc" -eq 1 ]
         grep -q 'RESCUE deferred' "$STATE/log"
+        ;;
+      contents-denied)
+        [ "$rc" -eq 2 ]
+        [ "$meta_fetches" -eq 1 ]
+        ! grep -q 'RESCUE accepted' "$STATE/log"
         ;;
     esac
     printf '%s: OK\n' "$name"
@@ -82,3 +92,4 @@ run_case() {
 run_case success 204 match
 run_case denied 403 match
 run_case mismatch 204 mismatch
+run_case contents-denied 204 match denied
