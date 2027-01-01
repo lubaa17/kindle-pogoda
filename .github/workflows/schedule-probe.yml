@@ -1,0 +1,20 @@
+name: TEMP - test dostarczania harmonogramu GitHub
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Zapis dowodu uruchomienia
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "run_id=${{ github.run_id }}"
+          echo "run_number=${{ github.run_number }}"
+          date -u --iso-8601=seconds
+          echo "ref=${{ github.ref }}"
+          echo "workflow=${{ github.workflow }}"
