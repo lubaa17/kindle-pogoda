@@ -198,7 +198,7 @@ dispatch_render() {
             return 0
         fi
         if [ "$dispatch_state" = denied ]; then
-            return 1
+            return 2
         fi
         rm -f "$marker"
     fi
@@ -245,7 +245,7 @@ read_meta() {
 }
 rescue_slot() {
     target=$1
-    dispatch_render "$target" || return 1
+    dispatch_render "$target" || return $?
     deadline=$(($(date +%s) + 180))
     while [ "$(date +%s)" -lt "$deadline" ]; do
         if read_meta; then
