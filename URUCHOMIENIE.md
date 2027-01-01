@@ -95,7 +95,7 @@ Po podmianie pliku trzeba zakończyć starą instancję ALFA i uruchomić nową 
 
 Jeśli próba ratunkowa otrzyma HTTP 401/403, log zapisze `RESCUE denied - token requires Actions: write`. Wtedy należy poprawić uprawnienie tokenu w GitHub i ponownie uruchomić ALFA. Brak takiego błędu nie jest jeszcze dowodem, że fizyczny ekran wyświetlił obraz — to trzeba potwierdzić logiem `SYNC confirmed` oraz `DISPLAY accepted`.
 
-**Alternatywna ścieżka:** `refresh-kindle-on-slot.sh` i `fetch-kindle-weather.sh` pozostają osobnym wariantem dla urządzeń sterowanych zewnętrznym cronem. Nie łącz go z działającą pętlą ALFA r7b.
+**Alternatywna ścieżka:** `refresh-kindle-on-slot.sh` i `fetch-kindle-weather.sh` pozostają osobnym wariantem dla urządzeń sterowanych zewnętrznym cronem. Nie łącz go z działającą pętlą ALFA r7c.
 
 ### Wskazania temperatury i wilgotności w pokojach
 
